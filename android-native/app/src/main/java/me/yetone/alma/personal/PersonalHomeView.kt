@@ -395,6 +395,7 @@ fun PersonalHomeView(
 @Composable
 private fun SoftTopEdge(height: androidx.compose.ui.unit.Dp) {
     val state = LocalHaze.current ?: return
+    if (!state.hasSource || me.yetone.alma.design.plainEffects) return
     if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return
     val page = Theme.Personal.page
     val prog = remember { HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0f) }

@@ -555,6 +555,7 @@ private val NAV_EDGE_SPILL = 12.dp
 
 private fun Modifier.navEdgeBlur(solidUntil: Float, height: Float, base: Color): Modifier = composed {
     val state = LocalHaze.current ?: return@composed this
+    if (!state.hasSource || plainEffects) return@composed this
     val opaqueBase = base.copy(alpha = 1f)
     val edgeMask = remember(solidUntil, height) {
         androidx.compose.ui.graphics.Brush.verticalGradient(
