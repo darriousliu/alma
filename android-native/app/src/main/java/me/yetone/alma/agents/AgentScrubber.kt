@@ -61,11 +61,11 @@ import me.yetone.alma.design.T
 import me.yetone.alma.design.Theme
 import me.yetone.alma.design.LocalDark
 import me.yetone.alma.design.LocalHaze
-import me.yetone.alma.design.hasSource
 import me.yetone.alma.design.softShadow
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import me.yetone.alma.design.semibold
 import me.yetone.alma.design.medium
 import me.yetone.alma.support.Haptics
@@ -95,15 +95,22 @@ private fun Modifier.scrubGlass(shape: Shape): Modifier = composed {
     // Light casts no shadow; a --line hairline parts it from the page.
     val lifted = this.softShadow(shape, if (dark) 0.3f else 0f, 24.dp, 8.dp)
         .then(if (dark) Modifier else Modifier.border(me.yetone.alma.design.hairlineWidth, Theme.Palette.border, shape)).clip(shape)
-    val pane = if (state != null && state.hasSource) lifted.hazeEffect(
-        state,
-        HazeStyle(
-            backgroundColor = if (dark) Theme.Surface.background else base,
-            tints = listOf(HazeTint(base.copy(alpha = if (dark) 0.42f else 0.5f))),
-            blurRadius = 20.dp,
-            noiseFactor = 0f,
-        ),
-    ) { inputScale = me.yetone.alma.design.WideBlurInput } else lifted.background(base.copy(alpha = 0.94f))
+    val pane = if (state != null && state.hasSource) {
+        val bg = if (dark) Theme.Surface.background else base
+        val style = remember(bg, base, dark) {
+            HazeBlurStyle {
+                backgroundColor(bg)
+                colorEffects(listOf(HazeColorEffect.tint(base.copy(alpha = if (dark) 0.42f else 0.5f))))
+                blurRadius(20.dp)
+                noiseFactor(0f)
+            }
+        }
+        lifted.hazeBlur(
+            input = HazeInput.Sources(state.haze),
+            style = style,
+            performanceMode = me.yetone.alma.design.WideBlurPerformance,
+        )
+    } else lifted.background(base.copy(alpha = 0.94f))
     pane.border(
         1.dp,
         Brush.verticalGradient(

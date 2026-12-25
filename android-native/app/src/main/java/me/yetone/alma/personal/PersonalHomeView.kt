@@ -32,9 +32,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeProgressive
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.yetone.alma.app.AppModel
@@ -395,20 +397,23 @@ private fun SoftTopEdge(height: androidx.compose.ui.unit.Dp) {
     val state = LocalHaze.current ?: return
     if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return
     val page = Theme.Personal.page
-    val style = remember(page) {
-        HazeStyle(
-            // A list records only its glyphs; the blur sits on the page.
-            backgroundColor = page,
-            blurRadius = 10.dp,
-            noiseFactor = 0f,
-            tints = emptyList(),
-        )
-    }
     val prog = remember { HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0f) }
+    val style = remember(page, prog) {
+        HazeBlurStyle {
+            // A list records only its glyphs; the blur sits on the page.
+            backgroundColor(page)
+            blurRadius(10.dp)
+            noiseFactor(0f)
+            colorEffects(emptyList())
+            progressive(prog)
+        }
+    }
     Box(
-        Modifier.fillMaxWidth().height(height).hazeEffect(state, style) {
-            progressive = prog
-        },
+        Modifier.fillMaxWidth().height(height).hazeBlur(
+            input = HazeInput.Sources(state.haze),
+            style = style,
+            performanceMode = HazePerformanceMode.Default,
+        ),
     )
 }
 

@@ -18,9 +18,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -50,10 +53,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -229,28 +234,57 @@ fun Modifier.jelly(enabled: Boolean = true, onLongClick: (() -> Unit)? = null, o
         )
 }
 
+/**
+ * Page-scoped blur host: wraps [HazeState] and tracks attached `glassSource()`
+ * nodes because Haze 2 removed `HazeState.areas` from the public API.
+ *
+ * Haze draws nothing at all for a state with no source, not even its tint or
+ * background, so glass over it was clear and the rows under it read through the
+ * field (a chat holding a widget keeps its list out of the blur, see ChatView).
+ * Read in composition: it follows sources as they come and go.
+ */
+@Stable
+class GlassHazeState(val haze: HazeState = HazeState()) {
+    private var sourceCount by mutableIntStateOf(0)
+    val hasSource: Boolean get() = sourceCount > 0
+    internal fun onSourceAttach() { sourceCount++ }
+    internal fun onSourceDetach() { sourceCount = (sourceCount - 1).coerceAtLeast(0) }
+}
+
 /** The page's blur source. Screens mark their scrolling content with `glassSource()`. */
-val LocalHaze = staticCompositionLocalOf<HazeState?> { null }
+val LocalHaze = staticCompositionLocalOf<GlassHazeState?> { null }
 
 @Composable
 fun ProvideGlass(content: @Composable () -> Unit) {
-    val state = remember { HazeState() }
+    val state = remember { GlassHazeState() }
     CompositionLocalProvider(LocalHaze provides state, content = content)
 }
 
-/**
- * Whether [this] page has anything registered to blur. Haze draws nothing
- * at all for a state with no source, not even its tint or background, so
- * glass over it was clear and the rows under it read through the field (a
- * chat holding a widget keeps its list out of the blur, see ChatView).
- * Read in composition: it follows sources as they come and go.
- */
-val HazeState.hasSource: Boolean get() = areas.isNotEmpty()
+private data class GlassSourceTrackerElement(val state: GlassHazeState) : ModifierNodeElement<GlassSourceTrackerNode>() {
+    override fun create() = GlassSourceTrackerNode(state)
+    override fun update(node: GlassSourceTrackerNode) { node.updateState(state) }
+    override fun InspectorInfo.inspectableProperties() { name = "glassSourceTracker" }
+}
+
+private class GlassSourceTrackerNode(private var state: GlassHazeState) : Modifier.Node() {
+    override fun onAttach() { state.onSourceAttach() }
+    override fun onDetach() { state.onSourceDetach() }
+    fun updateState(next: GlassHazeState) {
+        if (state === next) return
+        if (isAttached) {
+            state.onSourceDetach()
+            state = next
+            state.onSourceAttach()
+        } else {
+            state = next
+        }
+    }
+}
 
 /** Content that floating chrome may blur. */
 fun Modifier.glassSource(): Modifier = composed {
     val s = LocalHaze.current
-    if (s == null) this else this.hazeSource(s)
+    if (s == null) this else this.then(GlassSourceTrackerElement(s)).hazeSource(s.haze)
 }
 
 /**
@@ -339,23 +373,29 @@ fun Modifier.floatingChrome(shape: Shape, tint: Color? = null): Modifier = compo
         state != null && !unsourced -> {
             val bg = if (dark) Theme.Surface.background else base
             val style = remember(bg, tint, base, dark, toolbar) {
-                HazeStyle(
+                val resolvedTint = tint?.takeIf { it != Color.Unspecified }
+                    ?: base.copy(alpha = if (dark) (if (toolbar) 0.82f else 0.62f) else if (toolbar) 0.95f else 0.55f)
+                HazeBlurStyle {
                     // Where nothing was drawn behind (a chip inside the scrolling
                     // source itself), blend over the page, not the bare tint:
                     // the agents chips came out (24,26,29) against iOS (30,33,38).
-                    backgroundColor = bg,
+                    backgroundColor(bg)
                     // Light toolbar glass sits over the bar's scroll-edge wash on iOS, so
                     // it reads pure white (255) with a bubble or text scrolled under;
                     // Haze samples the content beneath that wash, so it must hide it.
-                    tints = listOf(HazeTint(tint ?: base.copy(alpha = if (dark) (if (toolbar) 0.82f else 0.62f) else if (toolbar) 0.95f else 0.55f))),
+                    colorEffects(listOf(HazeColorEffect.tint(resolvedTint)))
                     // Light glass on iOS 26 barely blurs: text scrolled under the
                     // working bar still reads, its strokes at ~219 over a ~250 pane.
-                    blurRadius = if (dark) 22.dp else 3.dp,
-                    noiseFactor = 0f,
-                )
+                    blurRadius(if (dark) 22.dp else 3.dp)
+                    noiseFactor(0f)
+                }
             }
             // A wide blur is sampled at half size (a 3pt one would come out blocky).
-            clipped.background(plain).hazeEffect(state, style) { if (dark) inputScale = WideBlurInput }
+            clipped.background(plain).hazeBlur(
+                input = HazeInput.Sources(state.haze),
+                style = style,
+                performanceMode = if (dark) WideBlurPerformance else HazePerformanceMode.Quality,
+            )
         }
         else -> clipped.background(plain)
     }.then(
@@ -386,18 +426,19 @@ fun Modifier.floatingChrome(shape: Shape, tint: Color? = null): Modifier = compo
 private val DarkToolbarRim = Brush.verticalGradient(listOf(Color(0xFF3A3A41), Color(0xFF333339)))
 private val DarkContentRim = Brush.verticalGradient(listOf(Color(0xFF333339), Color(0xFF2C2C32)))
 /**
- * A blur 16dp or wider reads the same from content sampled at half size, and
- * costs a quarter of the pixels on every frame the page scrolls under it.
+ * A blur 16dp or wider reads the same from content sampled at half size
+ * (`HazePerformanceMode.Performance` resolves to 0.5x linear scale in Haze 2),
+ * and costs a quarter of the pixels on every frame the page scrolls under it.
  */
-internal val WideBlurInput = dev.chrisbanes.haze.HazeInputScale.Fixed(0.5f)
+internal val WideBlurPerformance = HazePerformanceMode.Performance
 
-private val BackdropGlassStyle = HazeStyle(
-    backgroundColor = Color.Black,
+private val BackdropGlassStyle = HazeBlurStyle {
+    backgroundColor(Color.Black)
     // The lightbox's chrome over its black ground: iOS reads (19,19,19).
-    tints = listOf(HazeTint(Color.White.copy(alpha = 0.075f))),
-    blurRadius = 16.dp,
-    noiseFactor = 0f,
-)
+    colorEffects(listOf(HazeColorEffect.tint(Color.White.copy(alpha = 0.075f))))
+    blurRadius(16.dp)
+    noiseFactor(0f)
+}
 
 /**
  * Glass over arbitrary content (the image viewer's buttons): like iOS 26's
@@ -406,7 +447,11 @@ private val BackdropGlassStyle = HazeStyle(
  * the black backdrop it stays dark.
  */
 fun Modifier.backdropGlass(shape: Shape, state: HazeState): Modifier =
-    this.softShadow(shape, 0.04f).clip(shape).hazeEffect(state, BackdropGlassStyle) { inputScale = WideBlurInput }
+    this.softShadow(shape, 0.04f).clip(shape).hazeBlur(
+        input = HazeInput.Sources(state),
+        style = BackdropGlassStyle,
+        performanceMode = WideBlurPerformance,
+    )
 
 /**
  * Outer shadow around [shape] pre-rendered once per (size, shape, color, radius, dy)

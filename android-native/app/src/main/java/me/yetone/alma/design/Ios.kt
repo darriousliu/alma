@@ -15,7 +15,10 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -553,27 +556,30 @@ private val NAV_EDGE_SPILL = 12.dp
 private fun Modifier.navEdgeBlur(solidUntil: Float, height: Float, base: Color): Modifier = composed {
     val state = LocalHaze.current ?: return@composed this
     val opaqueBase = base.copy(alpha = 1f)
-    val style = remember(opaqueBase) {
-        dev.chrisbanes.haze.HazeStyle(
-            // A list without a background of its own records only its glyphs:
-            // blurred on a clear base, the sharp text under the bar showed
-            // through the gaps (the chat header read as unblurred). iOS blurs
-            // the page, so the blur sits on the page colour.
-            backgroundColor = opaqueBase,
-            blurRadius = 12.dp,
-            noiseFactor = 0f,
-            tints = emptyList(),
-        )
-    }
     val edgeMask = remember(solidUntil, height) {
         androidx.compose.ui.graphics.Brush.verticalGradient(
             0f to Color.Black, solidUntil to Color.Black, 1f to Color.Transparent, startY = 0f, endY = height,
         )
     }
-    // The blur thins out with the wash, or its bottom edge reads as a seam.
-    this.hazeEffect(state, style) {
-        mask = edgeMask
+    val style = remember(opaqueBase, edgeMask) {
+        HazeBlurStyle {
+            // A list without a background of its own records only its glyphs:
+            // blurred on a clear base, the sharp text under the bar showed
+            // through the gaps (the chat header read as unblurred). iOS blurs
+            // the page, so the blur sits on the page colour.
+            backgroundColor(opaqueBase)
+            blurRadius(12.dp)
+            noiseFactor(0f)
+            colorEffects(emptyList())
+            // The blur thins out with the wash, or its bottom edge reads as a seam.
+            mask(edgeMask)
+        }
     }
+    this.hazeBlur(
+        input = HazeInput.Sources(state.haze),
+        style = style,
+        performanceMode = HazePerformanceMode.Default,
+    )
 }
 
 /**

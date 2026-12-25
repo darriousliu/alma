@@ -340,7 +340,7 @@ fun NavStack(
                                 if (id == null) root() else page(id)
                             }
                         } else {
-                            val own = remember { dev.chrisbanes.haze.HazeState() }
+                            val own = remember { GlassHazeState() }
                             CompositionLocalProvider(LocalHaze provides own, LocalLayerActive provides layerActive, LocalArrival provides arrivedHere) {
                                 if (id == null) root() else page(id)
                             }

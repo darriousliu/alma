@@ -31,14 +31,14 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import me.yetone.alma.design.LocalHaze
 import me.yetone.alma.design.Sym
 import me.yetone.alma.design.Theme
 import me.yetone.alma.design.cachedOuterShadow
-import me.yetone.alma.design.hasSource
 import me.yetone.alma.design.pressable
 import me.yetone.alma.design.sysFont
 import me.yetone.alma.support.Haptics
@@ -75,9 +75,18 @@ fun Modifier.personalGlass(
     // Visual effects off or flat-background bubbles (blur=false): the material over the page.
     val filled = if (blur && haze != null && haze.hasSource && !me.yetone.alma.design.plainEffects) {
         val style = remember(page, tint) {
-            HazeStyle(backgroundColor = page, tints = listOf(HazeTint(tint)), blurRadius = 24.dp, noiseFactor = 0f)
+            HazeBlurStyle {
+                backgroundColor(page)
+                colorEffects(listOf(HazeColorEffect.tint(tint)))
+                blurRadius(24.dp)
+                noiseFactor(0f)
+            }
         }
-        clipped.hazeEffect(haze, style) { inputScale = me.yetone.alma.design.WideBlurInput }
+        clipped.hazeBlur(
+            input = HazeInput.Sources(haze.haze),
+            style = style,
+            performanceMode = me.yetone.alma.design.WideBlurPerformance,
+        )
     } else if (blur && haze != null) {
         // Rows scroll under it but stay out of the blur (a chat holding a
         // widget): Haze would draw nothing, so the composer was clear and
