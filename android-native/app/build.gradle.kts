@@ -157,9 +157,9 @@ dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("androidx.window:window:1.5.1")
     // Video re-encoding (chat/VideoExport.kt), AVAssetExportSession's stand-in.
-    implementation("androidx.media3:media3-transformer:1.5.1")
-    implementation("androidx.media3:media3-effect:1.5.1")
-    implementation("androidx.media3:media3-common:1.5.1")
+    implementation("androidx.media3:media3-transformer:1.11.2")
+    implementation("androidx.media3:media3-effect:1.11.2")
+    implementation("androidx.media3:media3-common:1.11.2")
     // Push: the Android counterpart of APNs (app/AlmaMessagingService.kt).
     implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-messaging")
