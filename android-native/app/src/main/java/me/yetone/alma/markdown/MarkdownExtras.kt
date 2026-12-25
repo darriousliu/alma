@@ -56,7 +56,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -357,19 +359,35 @@ internal object MathImages {
             }
         }
         val fontSp = with(density) { fontPx.toSp() }
-        return remember(unique, resolved, density, fontPx, color) {
+        val hasFailed = resolved.any { it.value == null }
+        val textMeasurer = if (hasFailed) rememberTextMeasurer(cacheSize = 4) else null
+        val fallbackStyle = remember { TextStyle(fontFamily = Mono, fontSize = 13.sp) }
+        return remember(unique, resolved, density, fontPx, color, textMeasurer) {
             unique.associate { latex ->
                 val hasValue = resolved.containsKey(latex)
                 val d = resolved[latex]
                 val measured = d?.measure(fontPx)
+                val fallbackSize = if (d == null && hasValue) {
+                    textMeasurer?.measure(latex, style = fallbackStyle, maxLines = 1, softWrap = false)?.size
+                } else null
                 val w = measured?.widthPx?.let { ceil(it.toDouble()).toInt().coerceAtLeast(1) }
+                    ?: fallbackSize?.width?.let { (it + 2).coerceAtLeast(1) }
                     ?: (if (hasValue) 1 else (fontPx * 0.8f).toInt().coerceAtLeast(1))
                 val h = measured?.totalHeightPx?.let { ceil(it.toDouble()).toInt().coerceAtLeast(1) }
+                    ?: fallbackSize?.height?.coerceAtLeast(1)
                     ?: (if (hasValue) 1 else fontPx.toInt().coerceAtLeast(1))
                 val ph = with(density) { Placeholder(w.toSp(), h.toSp(), PlaceholderVerticalAlign.TextCenter) }
                 inlineId(latex) to InlineTextContent(ph) {
                     if (d == null) {
-                        if (hasValue) Text(latex, fontFamily = Mono, fontSize = 13.sp)
+                        if (hasValue) {
+                            Text(
+                                latex,
+                                style = fallbackStyle,
+                                color = contentColor.copy(alpha = 0.72f),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     } else {
                         RaTeX(displayList = d, fontSize = fontSp)
                     }
