@@ -1,5 +1,7 @@
 package me.yetone.alma.design
 
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.buildAnnotatedString
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -18,5 +20,17 @@ class CjkRunsTest {
         val s = "ラーメン ok 한국어 𠀋x"
         val runs = CjkRuns.of(s).map { s.substring(it) }
         assertEquals(listOf("ラーメン", "한국어", "𠀋"), runs)
+    }
+
+    @Test fun untrackedCjkSkipsInlineContentRanges() {
+        val s = buildAnnotatedString {
+            append("公式：")
+            appendInlineContent("math:1", """P(\text{正面}) = \frac{1}{2}""")
+            append("，以及")
+            appendInlineContent("math:2", "中文")
+            append("结束")
+        }.untrackedCjk()
+        val styled = s.spanStyles.map { s.text.substring(it.start, it.end) }
+        assertEquals(listOf("公式：", "，以及", "结束"), styled)
     }
 }

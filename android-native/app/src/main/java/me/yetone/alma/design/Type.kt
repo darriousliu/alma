@@ -168,18 +168,43 @@ val TextStyle.italic get() = copy(fontStyle = FontStyle.Italic)
 /** Lines [lh] apart, each line box whole (no trim) — the hand-measured pitches. */
 fun TextStyle.pitch(lh: TextUnit) = copy(lineHeight = lh, lineHeightStyle = tight)
 
+private const val INLINE_CONTENT_TAG = "androidx.compose.foundation.text.inlineContent"
+
 /**
  * SF's tracking belongs to SF: on iOS a CJK run falls back to PingFang at its
  * full advance. Here the style's letterSpacing reached the fallback CJK glyphs
  * too, so at 17 (-0.43pt a glyph) Chinese characters ran into each other in
  * text mixed with English (X: @Oxidane1). Latin keeps its tracking; CJK
  * characters and their punctuation get none, as on iOS.
+ *
+ * Inline-content ranges (e.g. inline LaTeX whose alternate text holds CJK
+ * such as `\text{正面}`) are skipped: adding a `MetricAffectingSpan`
+ * (`LetterSpacingSpanEm`) strictly inside a `PlaceholderSpan` splits the
+ * replacement run in Android's `TextLine`, inflating the placeholder across
+ * multiple lines and hiding the inline composable.
  */
 fun AnnotatedString.untrackedCjk(): AnnotatedString {
     val runs = CjkRuns.of(text)
     if (runs.isEmpty()) return this
+    val inlines = getStringAnnotations(INLINE_CONTENT_TAG, 0, length)
+        .let { if (it.size > 1) it.sortedBy { ann -> ann.start } else it }
     return AnnotatedString.Builder(this).apply {
-        for (r in runs) addStyle(SpanStyle(letterSpacing = 0.em), r.first, r.last + 1)
+        for (r in runs) {
+            if (inlines.isEmpty()) {
+                addStyle(SpanStyle(letterSpacing = 0.em), r.first, r.last + 1)
+                continue
+            }
+            var cur = r.first
+            val end = r.last + 1
+            for (ic in inlines) {
+                if (ic.end <= cur) continue
+                if (ic.start >= end) break
+                if (ic.start > cur) addStyle(SpanStyle(letterSpacing = 0.em), cur, ic.start)
+                cur = maxOf(cur, ic.end)
+                if (cur >= end) break
+            }
+            if (cur < end) addStyle(SpanStyle(letterSpacing = 0.em), cur, end)
+        }
     }.toAnnotatedString()
 }
 
