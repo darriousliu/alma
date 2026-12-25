@@ -19,6 +19,7 @@ HLandroidx/emoji2/**;->**(**)**
 HLandroidx/lifecycle/**;->**(**)**
 HLandroidx/savedstate/**;->**(**)**
 HLdev/chrisbanes/haze/**;->**(**)**
+HLio/ratex/**;->**(**)**
 HLkotlin/**;->**(**)**
 HLkotlinx/coroutines/**;->**(**)**
 HLkotlinx/serialization/**;->**(**)**

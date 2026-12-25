@@ -3,7 +3,6 @@ package me.yetone.alma.threads
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
-import androidx.compose.runtime.Composition
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ExperimentalComposeRuntimeApi
 import androidx.compose.runtime.RecomposeScope
@@ -14,7 +13,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.tooling.CompositionObserver
-import androidx.compose.runtime.tooling.observe
+import androidx.compose.runtime.tooling.ObservableComposition
+import androidx.compose.runtime.tooling.setObserver
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -75,10 +75,11 @@ class ListTapCostTest {
     private var passes = 0
     private val distinct = java.util.IdentityHashMap<Any, Boolean>()
     private val lazyScopes = java.util.IdentityHashMap<Any, Boolean>()
+    private val pendingInvalidations = java.util.IdentityHashMap<RecomposeScope, MutableSet<Any>>()
 
     private fun measure(label: String, act: () -> Unit): Int {
         rule.waitForIdle()
-        scopes = 0; why.clear(); who.clear(); passes = 0; distinct.clear(); lazyScopes.clear()
+        scopes = 0; why.clear(); who.clear(); passes = 0; distinct.clear(); lazyScopes.clear(); pendingInvalidations.clear()
         var t0 = 0L
         rule.runOnIdle { t0 = SystemClock.currentThreadTimeMillis() }
         act()
@@ -110,18 +111,30 @@ class ListTapCostTest {
         rule.setContent {
             val comp = currentComposer.composition
             remember {
-                comp.observe(object : CompositionObserver {
-                    override fun onBeginComposition(composition: Composition, invalidationMap: Map<RecomposeScope, Set<Any>>) {
-                        scopes += invalidationMap.size
-                        if (invalidationMap.isNotEmpty()) passes += 1
-                        for ((r, set) in invalidationMap) {
+                comp.setObserver(object : CompositionObserver {
+                    override fun onBeginComposition(composition: ObservableComposition) {
+                        if (pendingInvalidations.isEmpty()) return
+                        passes += 1
+                        scopes += pendingInvalidations.size
+                        for ((r, set) in pendingInvalidations) {
                             val n = scopeName(r); who[n] = (who[n] ?: 0) + 1
                             distinct[r] = true
                             if (set.any { name(it).contains("LazyListItemProvider") && ofTheChatList(it) }) lazyScopes[r] = true
                             for (s in set) { val k = name(s); why[k] = (why[k] ?: 0) + 1 }
                         }
+                        pendingInvalidations.clear()
                     }
-                    override fun onEndComposition(composition: Composition) {}
+                    override fun onScopeEnter(scope: RecomposeScope) {}
+                    override fun onReadInScope(scope: RecomposeScope, value: Any) {}
+                    override fun onScopeExit(scope: RecomposeScope) {}
+                    override fun onEndComposition(composition: ObservableComposition) {}
+                    override fun onScopeInvalidated(scope: RecomposeScope, value: Any?) {
+                        val set = pendingInvalidations.getOrPut(scope) { LinkedHashSet() }
+                        if (value != null) set.add(value)
+                    }
+                    override fun onScopeDisposed(scope: RecomposeScope) {
+                        pendingInvalidations.remove(scope)
+                    }
                 })
             }
             CompositionLocalProvider(LocalApp provides app, LocalDark provides dark) {

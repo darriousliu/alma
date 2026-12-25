@@ -4,7 +4,5 @@
 -keep class org.commonmark.** { *; }
 # sherpa-onnx: its JNI reads the config classes' fields by name.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
-# JLaTeXMath builds some macros by reflection (MacroInfo).
--keep class org.scilab.forge.jlatexmath.** { *; }
--keep class ru.noties.jlatexmath.** { *; }
--dontwarn org.scilab.forge.jlatexmath.**
+# RaTeX: native JNI entry points in libratex_ffi.so.
+-keep class io.ratex.RaTeXEngine { *; }

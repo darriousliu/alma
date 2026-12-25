@@ -41,7 +41,6 @@ import me.yetone.alma.R
 import me.yetone.alma.app.LocalApp
 import me.yetone.alma.design.*
 import me.yetone.alma.support.L10n
-import androidx.compose.material.icons.filled.Eco
 import me.yetone.alma.support.Defaults
 import me.yetone.alma.support.Haptics
 import kotlin.math.roundToInt
@@ -221,7 +220,7 @@ private val sleepLeafColor = Dyn(Color(0xFF5F9A6C), Color(0xFF87AE8D))
 @Composable
 internal fun SleepLeaf() {
     androidx.compose.material3.Icon(
-        androidx.compose.material.icons.Icons.Filled.Eco, L10n.tr("Asleep"),
+        painterResource(R.drawable.ms_eco_fill), L10n.tr("Asleep"),
         Modifier.size(with(androidx.compose.ui.platform.LocalDensity.current) { IosFont.caption2.fontSize.toDp() }),
         tint = sleepLeafColor.value,
     )

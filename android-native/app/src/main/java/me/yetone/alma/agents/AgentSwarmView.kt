@@ -41,8 +41,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +61,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -79,6 +78,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import me.yetone.alma.R
 import me.yetone.alma.design.IosFont
 import me.yetone.alma.design.IosSheet
 import me.yetone.alma.design.LocalDark
@@ -468,7 +468,7 @@ internal fun SwarmAvatar(snap: SwarmSnap, name: String, size: Dp) {
             .then(if (ring != null) Modifier.border(1.5.dp, swarmStateColor(ring), CircleShape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        if (name == Swarm.MONITOR) Icon(Icons.Outlined.HourglassEmpty, null, Modifier.size(size * 0.56f), tint = ink)
+        if (name == Swarm.MONITOR) Icon(painterResource(R.drawable.ms_hourglass_empty), null, Modifier.size(size * 0.56f), tint = ink)
         else T(Swarm.initial(name), sysFont((size.value * 0.46f).toInt(), FontWeight.SemiBold), ink)
     }
 }

@@ -6,11 +6,9 @@
 
 package me.yetone.alma.markdown
 
-import android.content.Context
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +31,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import io.ratex.DisplayList
+import io.ratex.RaTeXEngine
+import io.ratex.RaTeXFontLoader
+import io.ratex.compose.RaTeX
+import io.ratex.measure
+import kotlin.math.ceil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,13 +51,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.font.FontWeight
@@ -67,8 +67,6 @@ import me.yetone.alma.design.Sys
 import me.yetone.alma.design.Theme
 import me.yetone.alma.design.pressable
 import me.yetone.alma.design.sysFont
-import ru.noties.jlatexmath.JLatexMathAndroid
-import ru.noties.jlatexmath.JLatexMathDrawable
 
 // MARK: - Whole-text passes
 
@@ -175,7 +173,7 @@ object LinkDefinitions {
 // MARK: - Math
 
 /**
- * LaTeX drawn by JLaTeXMath. Inline math travels through commonmark as an
+ * LaTeX drawn by RaTeX. Inline math travels through commonmark as an
  * inline image (`alma-math:` + the LaTeX, base64url) so its `_` and `\`
  * aren't read as markdown; `inlines` draws it as inline content.
  */
@@ -292,7 +290,7 @@ object TeXProse {
     }
 }
 
-/** JLaTeXMath drawables, or null where it can't parse the LaTeX. */
+/** RaTeX display lists, or null where it can't parse the LaTeX. */
 internal object MathImages {
     @Volatile private var ready = false
     @Volatile private var warmStarted = false
@@ -300,31 +298,33 @@ internal object MathImages {
     private val cache = me.yetone.alma.support.Lru<String, Any>(300)
     private val none = Any()
 
-    fun warm(context: Context) {
+    fun warm() {
         if (ready || warmStarted) return
         warmStarted = true
-        val app = context.applicationContext
-        warmScope.launch { ensureInit(app) }
+        warmScope.launch { ensureInit() }
     }
 
-    private fun ensureInit(app: Context) {
-        if (!ready) synchronized(this) { if (!ready) { JLatexMathAndroid.init(app); ready = true } }
+    private suspend fun ensureInit() {
+        if (ready) return
+        try { RaTeXFontLoader.ensureLoaded() } catch (_: Throwable) {}
+        ready = true
     }
 
-    private fun cacheKey(latex: String, px: Float, color: Int) = "$px|$color|$latex"
+    private fun cacheKey(latex: String, displayMode: Boolean, color: Int) = "$displayMode|$color|$latex"
 
-    fun cachedEntry(latex: String, px: Float, color: Int): Pair<Boolean, JLatexMathDrawable?> {
-        val hit = cache.get(cacheKey(latex, px, color)) ?: return false to null
-        return true to (hit as? JLatexMathDrawable)
+    fun cachedEntry(latex: String, displayMode: Boolean, color: Int): Pair<Boolean, DisplayList?> {
+        val hit = cache.get(cacheKey(latex.trim(), displayMode, color)) ?: return false to null
+        return true to (hit as? DisplayList)
     }
 
-    fun drawable(context: Context, latex: String, px: Float, color: Int): JLatexMathDrawable? {
-        ensureInit(context.applicationContext)
-        val key = cacheKey(latex, px, color)
+    suspend fun displayList(latex: String, displayMode: Boolean, color: Color): DisplayList? {
+        ensureInit()
+        val trimmed = latex.trim()
+        val key = cacheKey(trimmed, displayMode, color.toArgb())
         val hit = cache.getOrPut(key) {
-            runCatching { JLatexMathDrawable.builder(latex.trim()).textSize(px).color(color).align(JLatexMathDrawable.ALIGN_LEFT).build() }.getOrNull() ?: none
+            runCatching { RaTeXEngine.parseBlocking(trimmed, displayMode = displayMode, color = color) }.getOrNull() ?: none
         }
-        return hit as? JLatexMathDrawable
+        return hit as? DisplayList
     }
 
     fun inlineId(latex: String) = "math:$latex"
@@ -332,44 +332,46 @@ internal object MathImages {
     @Composable
     fun inlineContent(latexes: Collection<String>, density: Density, fontPx: Float): Map<String, InlineTextContent> {
         if (latexes.isEmpty()) return emptyMap()
-        val context = LocalContext.current
-        val color = LocalContentColor.current.toArgb()
+        val contentColor = LocalContentColor.current
+        val color = contentColor.toArgb()
         val unique = remember(latexes) { if (latexes is Set<String>) latexes else latexes.toSet() }
-        val initial = remember(unique, fontPx, color) {
-            val out = LinkedHashMap<String, JLatexMathDrawable?>(unique.size)
+        val initial = remember(unique, color) {
+            val out = LinkedHashMap<String, DisplayList?>(unique.size)
             var allHit = true
             for (latex in unique) {
-                val (hit, d) = cachedEntry(latex, fontPx, color)
+                val (hit, d) = cachedEntry(latex, displayMode = false, color = color)
                 if (hit) out[latex] = d else allHit = false
             }
             allHit to out
         }
-        val resolved by produceState(initialValue = initial.second, unique, fontPx, color) {
+        val resolved by produceState(initialValue = initial.second, unique, color) {
             if (initial.first) {
                 value = initial.second
                 return@produceState
             }
-            warm(context)
+            warm()
             value = withContext(Dispatchers.Default) {
-                val out = LinkedHashMap<String, JLatexMathDrawable?>(unique.size)
-                for (latex in unique) out[latex] = drawable(context, latex, fontPx, color)
+                val out = LinkedHashMap<String, DisplayList?>(unique.size)
+                for (latex in unique) out[latex] = displayList(latex, displayMode = false, color = contentColor)
                 out
             }
         }
+        val fontSp = with(density) { fontPx.toSp() }
         return remember(unique, resolved, density, fontPx, color) {
             unique.associate { latex ->
                 val hasValue = resolved.containsKey(latex)
                 val d = resolved[latex]
-                val w = d?.intrinsicWidth ?: (if (hasValue) 1 else (fontPx * 0.8f).toInt().coerceAtLeast(1))
-                val h = d?.intrinsicHeight ?: (if (hasValue) 1 else fontPx.toInt().coerceAtLeast(1))
+                val measured = d?.measure(fontPx)
+                val w = measured?.widthPx?.let { ceil(it.toDouble()).toInt().coerceAtLeast(1) }
+                    ?: (if (hasValue) 1 else (fontPx * 0.8f).toInt().coerceAtLeast(1))
+                val h = measured?.totalHeightPx?.let { ceil(it.toDouble()).toInt().coerceAtLeast(1) }
+                    ?: (if (hasValue) 1 else fontPx.toInt().coerceAtLeast(1))
                 val ph = with(density) { Placeholder(w.toSp(), h.toSp(), PlaceholderVerticalAlign.TextCenter) }
                 inlineId(latex) to InlineTextContent(ph) {
                     if (d == null) {
                         if (hasValue) Text(latex, fontFamily = Mono, fontSize = 13.sp)
                     } else {
-                        Canvas(Modifier.size(with(density) { w.toDp() }, with(density) { h.toDp() })) {
-                            drawIntoCanvas { d.setBounds(0, 0, w, h); d.draw(it.nativeCanvas) }
-                        }
+                        RaTeX(displayList = d, fontSize = fontSp)
                     }
                 }
             }
@@ -378,22 +380,19 @@ internal object MathImages {
 }
 
 /** A `$$…$$` / `\[…\]` block; scrolls sideways when wider than the
- *  column. LaTeX JLaTeXMath can't parse shows as its source. */
+ *  column. LaTeX RaTeX can't parse shows as its source. */
 @Composable
 fun MathBlockView(latex: String) {
-    val context = LocalContext.current
-    val density = LocalDensity.current
     val color = Theme.Text.primary
-    val px = with(density) { 19.sp.toPx() }
     val argb = color.toArgb()
-    val cached = remember(latex, px, argb) { MathImages.cachedEntry(latex, px, argb) }
-    val resolved by produceState(initialValue = cached, latex, px, argb) {
+    val cached = remember(latex, argb) { MathImages.cachedEntry(latex, displayMode = true, color = argb) }
+    val resolved by produceState(initialValue = cached, latex, argb) {
         if (cached.first) {
             value = cached
             return@produceState
         }
-        MathImages.warm(context)
-        val d = withContext(Dispatchers.Default) { MathImages.drawable(context, latex, px, argb) }
+        MathImages.warm()
+        val d = withContext(Dispatchers.Default) { MathImages.displayList(latex, displayMode = true, color = color) }
         value = true to d
     }
     val d = if (resolved.first) resolved.second else null
@@ -402,11 +401,7 @@ fun MathBlockView(latex: String) {
         return
     }
     Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-        val w = d.intrinsicWidth
-        val h = d.intrinsicHeight
-        Canvas(Modifier.size(with(density) { w.toDp() }, with(density) { h.toDp() })) {
-            drawIntoCanvas { d.setBounds(0, 0, w, h); d.draw(it.nativeCanvas) }
-        }
+        RaTeX(displayList = d, fontSize = 19.sp)
     }
 }
 
