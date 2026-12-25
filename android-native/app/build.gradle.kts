@@ -190,7 +190,7 @@ dependencies {
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
     // Live Browser / Screen video (artifacts/BrowserRTC.kt) and the Terminal tab's emulator.
-    implementation("io.getstream:stream-webrtc-android:1.3.10")
+    implementation("io.github.webrtc-sdk:android:150.7871.10")
     // A master commit: bitmaps, Sixel (DCS q) and iTerm2 images (OSC 1337)
     // came after the last release, v0.118.1 (termux-app 3b270134a5). JitPack's
     // module metadata for it names an .aar it never published; the release
