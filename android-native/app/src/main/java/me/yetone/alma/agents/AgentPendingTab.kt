@@ -98,6 +98,7 @@ import me.yetone.alma.markdown.LinkedText
 import me.yetone.alma.support.ErrorText
 import me.yetone.alma.support.Haptics
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 import kotlin.math.abs
 import me.yetone.alma.support.sharedStateMapOf
 import me.yetone.alma.support.sharedStateOf
@@ -866,7 +867,7 @@ private suspend fun attachPendingPhoto(context: Context, t: PendingTab, uri: Uri
     val resolver = context.contentResolver
     val data = withContext(Dispatchers.IO) { runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() } ?: return
     val image = withContext(Dispatchers.Default) {
-        runCatching { ImageDecoder.decodeBitmap(ImageDecoder.createSource(data)) { d, _, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE } }.getOrNull()
+        runCatching { ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(data))) { d, _, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE } }.getOrNull()
     } ?: return
     val thumb = pendingThumbnail(image)
     if (resolver.getType(uri) == "image/png") {
