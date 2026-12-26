@@ -749,7 +749,7 @@
 "Auto" = "自动";
 "As on Computer" = "与电脑一致";
 "Needs You First" = "需要你的排在前面";
-"%@ wouldn't quit, even when it was killed." = "%@ 无法退出，强制结束也没用。";
+"Timed out waiting for %@ to exit. Check the terminal before retrying." = "等待 %@ 退出超时，重试前请先看看终端。";
 "%@ quit but didn't open again: %@" = "%1$@ 已退出，但没能重新打开：%2$@";
 "%@ quit but didn't open again." = "%@ 已退出，但没能重新打开。";
 "%@ has no session to open again yet." = "%@ 还没有可以重新打开的会话。";

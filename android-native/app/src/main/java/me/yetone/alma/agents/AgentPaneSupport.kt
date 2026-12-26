@@ -258,7 +258,7 @@ data class AgentRestart(
 
     companion object {
         fun message(code: String?, detail: String?, name: String): String = when (code) {
-            "quit_timeout" -> "$name wouldn't quit, even when it was killed."
+            "quit_timeout" -> "Timed out waiting for $name to exit. Check the terminal before retrying."
             "start_failed" -> "$name quit but didn't open again" + (detail?.let { ": $it" } ?: ".")
             "no_agent_session" -> "$name has no session to open again yet."
             "unsupported_agent" -> "$name can't be restarted from the phone."
