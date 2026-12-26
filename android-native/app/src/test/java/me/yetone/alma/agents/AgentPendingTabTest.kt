@@ -16,12 +16,14 @@ import me.yetone.alma.relay.RelayError
 import me.yetone.alma.relay.RelayResponseHead
 import me.yetone.alma.relay.TunnelBody
 import me.yetone.alma.support.JsonValue
+import me.yetone.alma.support.L10n
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /** A new tab in a workspace whose worktree is on opens its page at once:
  *  chat-capable agents wait lazily until the first message is sent and stream
@@ -300,6 +302,19 @@ class AgentPendingTabTest {
         assertEquals(t.route to AgentRoute.pane("p9"), over.from to over.to)
         assertTrue(t.swapped)
         assertEquals(listOf(true), asked)
+    }
+
+    /** The computer may have a base branch of its own for a blank one, so the
+     *  page does not call it the default branch. */
+    @Test fun aBlankBaseIsTheBaseBranchInBothLanguages() {
+        val t = PendingTabs.begin("app", "", NavPath(listOf(AgentRoute.HOME))) { _, _, _ -> null }
+        assertEquals("From the base branch", fromText(t))
+        assertEquals("A fresh worktree from the base branch will be created when you send your first message.", readyDetail(t))
+        val zh = L10n.Table().apply {
+            for (f in listOf("zh-Hans.strings", "zh-Hans.android.strings")) load(File("src/main/assets/l10n/$f").readText())
+        }
+        assertEquals("基于基础分支", zh.lookup(fromText(t)))
+        assertEquals("发送第一条消息时，将基于基础分支创建新的 Worktree。", zh.lookup(readyDetail(t)))
     }
 
     @Test fun aFailureKeepsStepsAndClearsThemOnRetryOrWithoutWorktree() {

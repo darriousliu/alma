@@ -141,7 +141,7 @@ internal class PendingTab(
     val title: String,
     /** Short name of the chat agent when known ("Claude", "Codex", …). */
     val agentName: String?,
-    /** The branch the worktree starts from; empty for the default. */
+    /** The branch the worktree starts from; empty for the one the computer picks. */
     val base: String,
     /** True for chat-capable agents: wait for the first message before creating. */
     val lazy: Boolean,
@@ -613,12 +613,7 @@ private fun NewChatHint(t: PendingTab, onTap: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 T("New worktree chat", IosFont.headline, Theme.Text.primary, align = TextAlign.Center)
                 Spacer(Modifier.height(6.dp))
-                val detail = if (t.base.isEmpty()) {
-                    "A fresh worktree from the default branch will be created when you send your first message."
-                } else {
-                    "A fresh worktree from ${t.base} will be created when you send your first message."
-                }
-                T(detail, IosFont.subheadline, Theme.Text.secondary, Modifier.widthIn(max = 320.dp), align = TextAlign.Center)
+                T(readyDetail(t), IosFont.subheadline, Theme.Text.secondary, Modifier.widthIn(max = 320.dp), align = TextAlign.Center)
             } else {
                 // A plain new chat: the agent's mark and name, nothing to explain.
                 AgentGlyph(t.agent?.raw, Theme.Text.secondary.copy(alpha = 0.7f), 26.dp)
@@ -1278,8 +1273,12 @@ private fun BreathingDot() {
     Box(Modifier.size(4.5.dp).drawBehind { drawCircle(ink.copy(alpha = if (reduce) 0.6f else 0.35f + 0.35f * ambientSwing(at.longValue, 700))) })
 }
 
-private fun fromText(t: PendingTab): String =
-    if (t.base.isEmpty()) "From the default branch" else "From ${t.base}"
+internal fun fromText(t: PendingTab): String =
+    if (t.base.isEmpty()) "From the base branch" else "From ${t.base}"
+
+internal fun readyDetail(t: PendingTab): String =
+    if (t.base.isEmpty()) "A fresh worktree from the base branch will be created when you send your first message."
+    else "A fresh worktree from ${t.base} will be created when you send your first message."
 
 private fun cardTitle(t: PendingTab, now: PendingTab.Try): String {
     when (now.steps.lastOrNull()?.step?.step) {

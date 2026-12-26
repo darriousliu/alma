@@ -354,12 +354,12 @@
 /* A new tab's page while its worktree is made (agents/AgentPendingTab.kt). */
 "Creating worktree…" = "正在建立 Worktree…";
 "From %@" = "基於 %@";
-"From the default branch" = "基於預設分支";
+"From the base branch" = "基於基礎分支";
 "Couldn't create the worktree" = "無法建立 Worktree";
 "Try again" = "重試";
 "Open without worktree" = "不用 Worktree 開啟";
 "New worktree chat" = "新增 Worktree 對話";
-"A fresh worktree from the default branch will be created when you send your first message." = "傳送第一則訊息時，將基於預設分支建立新的 Worktree。";
+"A fresh worktree from the base branch will be created when you send your first message." = "傳送第一則訊息時，將基於基礎分支建立新的 Worktree。";
 "A fresh worktree from %@ will be created when you send your first message." = "傳送第一則訊息時，將基於 %@ 建立新的 Worktree。";
 "Opening chat…" = "正在開啟對話…";
 "Starting %@…" = "正在啟動 %@…";
