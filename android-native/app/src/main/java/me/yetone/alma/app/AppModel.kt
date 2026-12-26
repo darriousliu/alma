@@ -891,6 +891,7 @@ class AppModel {
         if (backend == null) { connect(); return }
         resumedAt = android.os.SystemClock.elapsedRealtime()
         resumePeers()
+        refreshPending()
         if (backend is RelayBackend) {
             // `checkAlive` below proves the tunnel or tears it down, and a
             // teardown ends the agents' socket so it redials on its own.
@@ -944,6 +945,7 @@ class AppModel {
         if (backend == null) { connect(); return }
         resumedAt = android.os.SystemClock.elapsedRealtime()
         resumePeers()
+        refreshPending()
         if (backend is RelayBackend) {
             agents?.recheckIfUnavailable()
             agents?.redialNow()
@@ -2306,6 +2308,7 @@ class AppModel {
         requestedThreadId = threadId
         landOnAnswerThreadId = threadId
         writeIn = if (write) WriteIn(threadId) else null
+        refreshPending()
     }
 
     /** A finger rests on the row that opens [route] (`design/BeforeTap.kt`):
@@ -2413,6 +2416,15 @@ class AppModel {
                 pendingQuestions = list
             }
             is HandoffEvent.Resolved -> pendingQuestions = pendingQuestions.filter { it.requestId != e.requestId }
+        }
+    }
+
+    /** What waits for an answer, asked again: a card that came while the
+     *  phone slept or its socket was down is there when the chat opens. */
+    private fun refreshPending() {
+        scope.launch {
+            refreshPendingApprovals()
+            refreshPendingQuestions()
         }
     }
 

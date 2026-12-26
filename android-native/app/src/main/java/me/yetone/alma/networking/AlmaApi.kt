@@ -695,8 +695,7 @@ class AlmaApi(val backend: Backend, val scope: String? = null, disk: DiskCache? 
     // Handoff questions
 
     suspend fun pendingQuestions(): List<PendingQuestion> {
-        val r = backend.get("/api/handoff/user-questions")
-        if (!r.isOK) return emptyList()
+        val r = check(backend.get("/api/handoff/user-questions"))
         return r.json?.array.orEmpty().mapNotNull { PendingQuestion.from(it) }
     }
 
@@ -709,8 +708,7 @@ class AlmaApi(val backend: Backend, val scope: String? = null, disk: DiskCache? 
     // Handoff tool approvals
 
     suspend fun pendingApprovals(): List<PendingApproval> {
-        val r = backend.get("/api/handoff/tool-approvals")
-        if (!r.isOK) return emptyList()
+        val r = check(backend.get("/api/handoff/tool-approvals"))
         return r.json?.array.orEmpty().mapNotNull { PendingApproval.from(it) }
     }
 
