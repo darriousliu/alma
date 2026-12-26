@@ -58,6 +58,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import me.yetone.alma.personal.personalGlass
 import androidx.compose.foundation.horizontalScroll
@@ -82,6 +83,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -655,6 +657,14 @@ fun ComposerView(model: ThreadModel, more: () -> List<MenuItem> = { emptyList() 
         attachments = attachments.filter { it.id != a.id }
     }
 
+    // A different draft can have an unrelated trigger at the same offset.
+    fun replaceDraft(new: String) {
+        dismissedAtStart = null
+        dismissedSlashStart = null
+        trigger = null
+        text = new
+    }
+
     // Put the thread's unsent text and attachments back into the field.
     fun restoreDraft() {
         val key = draftKey ?: return
@@ -663,7 +673,7 @@ fun ComposerView(model: ThreadModel, more: () -> List<MenuItem> = { emptyList() 
         val (plain, refs) = ComposerReferences.unmaterialize(saved)
         justSent = null
         tokens = refs
-        text = plain
+        replaceDraft(plain)
     }
 
     fun cancelEdit() {
@@ -1152,18 +1162,19 @@ fun ComposerView(model: ThreadModel, more: () -> List<MenuItem> = { emptyList() 
             return
         }
         tokens = ComposerReferences.prune(tokens, new)
-        val (opened, closedSlash) = ComposerTrigger.open(new, dismissedSlashStart)
-        dismissedSlashStart = closedSlash
-        var next = opened
-        if (next is ComposerTrigger.At && next.start == dismissedAtStart) next = null
-        // An `@` run that begins with a picked reference's label is that
-        // reference (plus whatever follows it), not a new search — so text
-        // restored for editing, or typed after a pick, keeps the panel closed.
-        if (next is ComposerTrigger.At) {
-            val q = next.query
-            if (tokens.any { q == it.label || q.startsWith(it.label + " ") }) next = null
+        // Only what is before the caret: a blank being filled in has the rest
+        // of its prompt after it. A selected blank is no place to look, and
+        // text the field doesn't hold yet ends with the caret.
+        val caret = fieldState.selection
+        val head = when {
+            fieldState.text.toString() != new -> new
+            !caret.collapsed -> ""
+            else -> new.substring(0, caret.end)
         }
-        if (next !is ComposerTrigger.At) dismissedAtStart = null
+        val (opened, closedSlash) = ComposerTrigger.open(head, dismissedSlashStart)
+        dismissedSlashStart = closedSlash
+        val (next, closedAt) = ComposerTrigger.openAt(opened, dismissedAtStart, tokens.map { it.label })
+        dismissedAtStart = closedAt
         if (next != trigger) trigger = next
         when (next) {
             is ComposerTrigger.Slash -> loadCatalog()
@@ -1192,31 +1203,59 @@ fun ComposerView(model: ThreadModel, more: () -> List<MenuItem> = { emptyList() 
         searching = false
     }
 
-    // Replace the run the trigger covers (from its `/` or `@` to the end).
+    // Text and selection as one edit: the collector that brings `text` to the
+    // field puts the caret at the end, and does nothing when the field holds
+    // the text already.
+    fun fill(new: String, selected: TextRange) {
+        text = new
+        lastEmittedText = new
+        fieldState.edit {
+            replace(0, length, new)
+            selection = selected
+        }
+    }
+
+    // A pick with text behind it: the caret goes between the two.
+    fun putBefore(tail: String, head: String) {
+        if (tail.isEmpty()) text = head else fill(ComposerTrigger.join(head, tail), TextRange(head.length))
+    }
+
+    // Replace the run the trigger covers (from its `/` or `@` to the caret).
     fun replaceRun(replacement: String) {
-        val t = trigger ?: return
-        text = text.substring(0, min(t.start, text.length)) + replacement
+        val (head, tail) = (trigger ?: return).around(text)
+        putBefore(tail, head + replacement)
     }
 
     fun pickSkill(skill: SkillInfo) {
         Haptics.selection()
-        val t = trigger
-        val base = if (t == null) text else text.substring(0, min(t.start, text.length))
-        text = if (ComposerSkills.contains(base, skill)) {
-            ComposerSkills.remove(base, skill)
-        } else {
-            val sep = if (base.isEmpty() || base.last().isWhitespace()) "" else " "
-            base + sep + ComposerSkills.token(skill) + " "
-        }
+        val (base, tail) = trigger?.around(text) ?: (text to "")
+        val (head, rest) = ComposerSkills.toggle(skill, base, tail)
+        putBefore(rest, head)
         app.scope.launch { model.toggleSkill(skill.id) }
     }
 
-    // A saved prompt is sent as the message, as the desktop does.
+    // A saved prompt is sent as the message. One with a {{blank}} stays in
+    // the field, its first blank selected to type over, as on the desktop
+    // (Discord: IceCodeNew). So does one picked inside a draft: what follows
+    // the caret may have blanks of its own.
     fun pickPrompt(prompt: PromptInfo) {
+        // The list closes with the pick; a second tap while it slides away
+        // would send the draft with its blank unfilled.
+        val run = trigger ?: return
         Haptics.selection()
-        replaceRun(prompt.content)
-        trigger = null
-        primaryAction()
+        val picked = PickedPrompt(prompt, text, run)
+        tokens = tokens + picked.references.filter { it !in tokens }
+        trigger = picked.run
+        closeTrigger()
+        val blank = picked.blank
+        if (blank == null) {
+            text = picked.text
+            primaryAction()
+            return
+        }
+        fill(blank.text, blank.range)
+        runCatching { focusRequester.requestFocus() }
+        softKeyboard?.show()
     }
 
     // A plugin's command runs on the computer; what is typed stays, as on the desktop.
@@ -1370,7 +1409,7 @@ fun ComposerView(model: ThreadModel, more: () -> List<MenuItem> = { emptyList() 
             // The words put here on purpose are not a keyboard's echo.
             justSent = null
             tokens = refs
-            text = plain
+            replaceDraft(plain)
             runCatching { focusRequester.requestFocus() }
         }
     }
@@ -1385,10 +1424,10 @@ fun ComposerView(model: ThreadModel, more: () -> List<MenuItem> = { emptyList() 
         justSent = null
         if (text.isBlank()) {
             tokens = refs
-            text = plain
+            replaceDraft(plain)
         } else {
             tokens = tokens + refs
-            text = plain + "\n" + text
+            replaceDraft(plain + "\n" + text)
         }
         // The files are back with the words; a photo's chip is drawn from its
         // data off the main thread and lands in the chip already there.
@@ -1586,7 +1625,7 @@ fun ComposerView(model: ThreadModel, more: () -> List<MenuItem> = { emptyList() 
                         val s = ComposerHistory.alma.step(model.threadId, older = up, text = text) ?: return@historySwipe
                         Haptics.selection()
                         justSent = null
-                        text = s
+                        replaceDraft(s)
                     },
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -1605,6 +1644,16 @@ fun ComposerView(model: ThreadModel, more: () -> List<MenuItem> = { emptyList() 
                 val marks = rememberComposerMarks(fieldState) { ComposerMarks.chatPieces(it, tokens, skillNames) }
                 BasicTextField(
                     state = fieldState,
+                    inputTransformation = remember {
+                        InputTransformation {
+                            // Replacing the marker starts a new run. Editing its query doesn't.
+                            for (i in 0 until changes.changeCount) {
+                                val replaced = changes.getOriginalRange(i)
+                                if (dismissedAtStart?.let { it in replaced } == true) dismissedAtStart = null
+                                if (dismissedSlashStart?.let { it in replaced } == true) dismissedSlashStart = null
+                            }
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().padding(end = trailingAccessoryDp)
                         .alpha(if (hold == null) 1f else 0f).focusRequester(focusRequester)
                         .contentReceiver(imageReceiver)
@@ -1682,7 +1731,7 @@ fun ComposerView(model: ThreadModel, more: () -> List<MenuItem> = { emptyList() 
                                         Haptics.selection()
                                         promptOptimizer.popUndo()?.let { (orig, origTokens) ->
                                             tokens = origTokens
-                                            text = orig
+                                            replaceDraft(orig)
                                         }
                                     }
                                     .semantics { contentDescription = L10n.tr("Undo optimization") },
@@ -1709,7 +1758,7 @@ fun ComposerView(model: ThreadModel, more: () -> List<MenuItem> = { emptyList() 
                                             currentText = { text },
                                             apply = { optimized, nextTokens ->
                                                 tokens = nextTokens
-                                                text = optimized
+                                                replaceDraft(optimized)
                                             },
                                         )
                                     }
