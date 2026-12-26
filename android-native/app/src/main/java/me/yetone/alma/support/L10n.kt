@@ -10,7 +10,8 @@ import java.util.Locale
  * The app's strings are English literals, as on iOS, and the translations
  * are iOS's own: `assets/l10n/zh-Hans.strings` is a copy of
  * `ios-native/Alma/Resources/zh-Hans.lproj/Localizable.strings`, keyed by the
- * English text; `zh-Hans.android.strings` adds what only Android says.
+ * English text; `zh-Hans.android.strings` adds what only Android says. `ko.strings` and
+ * `ko.android.strings` are the same in Korean.
  * Interpolated strings match the keys' `%@`/`%lld` slots ("3 chats" →
  * "%lld chats"), so call sites keep building their text with Kotlin
  * templates. `T` translates everything it draws, which covers the design
@@ -27,32 +28,39 @@ object L10n {
     const val EN = "en"
     const val ZH = "zh-Hans"
     const val ZH_HANT = "zh-Hant"
+    const val KO = "ko"
 
-    /** The picker's choice: [SYSTEM], [EN], [ZH] or [ZH_HANT]. */
+    /** What the picker offers, and the choice: one of them. */
+    val CHOICES = listOf(SYSTEM, EN, ZH, ZH_HANT, KO)
+
+    /** A choice's name, each language in its own. */
+    fun title(choice: String): String = when (choice) { EN -> "English"; ZH -> "简体中文"; ZH_HANT -> "繁體中文"; KO -> "한국어"; else -> "System" }
+
     var choice by sharedStateOf(runCatching { Defaults.string(KEY) }.getOrNull() ?: SYSTEM)
         private set
 
     fun set(v: String) {
         choice = v
         Defaults.set(KEY, if (v == SYSTEM) null else v)
-        cache.clear()
-        cacheHant.clear()
-        cacheInline.clear()
     }
 
-    /** True while the UI is in Chinese — the choice, or a Chinese system language. */
-    val chinese: Boolean get() = when (choice) {
-        ZH, ZH_HANT -> true
-        EN -> false
-        else -> Locale.getDefault().language == "zh"
+    /** The UI's language, "en", "zh" or "ko": the choice, or the system's ("ja", "fr"… read in English). */
+    val lang: String get() = when (choice) {
+        ZH, ZH_HANT -> "zh"
+        EN -> "en"
+        KO -> "ko"
+        else -> Locale.getDefault().language
     }
 
-    /** True while that Chinese is Traditional — the choice, or a system
-     *  language written in it (Taiwan, Hong Kong, Macau). */
+    val chinese: Boolean get() = lang == "zh"
+    val korean: Boolean get() = lang == "ko"
+
+    /** The Chinese is Traditional: the choice, or a system language
+     *  written in it (Taiwan, Hong Kong, Macau). */
     val traditional: Boolean get() = when (choice) {
         ZH_HANT -> true
-        ZH, EN -> false
-        else -> isTraditional(Locale.getDefault())
+        SYSTEM -> isTraditional(Locale.getDefault())
+        else -> false
     }
 
     /** `zh-Hant-*`, or a region that writes Traditional when no script is named. */
@@ -67,14 +75,13 @@ object L10n {
 
     /** `text` in the UI language; unchanged when English or untranslated. */
     fun tr(text: String): String {
-        if (!chinese || text.isEmpty() || !text.any { it in 'A'..'Z' || it in 'a'..'z' }) return text
-        val hant = traditional
-        val memo = if (hant) cacheHant else cache
-        memo[text]?.let { return it }
-        val out = (if (hant) tableHant.lookup(text) else null) ?: table.lookup(text) ?: text
-        if (memo.size > 4096) memo.clear()
-        memo[text] = out
-        return out
+        val words = when (lang) {
+            "zh" -> if (traditional) hantWords else zhWords
+            "ko" -> koWords
+            else -> return text
+        }
+        if (text.isEmpty() || !text.any { it in 'A'..'Z' || it in 'a'..'z' }) return text
+        return words.tr(text)
     }
 
     /**
@@ -83,63 +90,67 @@ object L10n {
      * Simplified text, `%@` for an interpolated value), itself while the UI
      * is Simplified or the file has no such line.
      */
-    fun zh(hans: String): String {
-        if (hans.isEmpty() || !traditional) return hans
-        cacheInline[hans]?.let { return it }
-        val out = tableInline.lookup(hans) ?: hans
-        if (cacheInline.size > 4096) cacheInline.clear()
-        cacheInline[hans] = out
-        return out
-    }
+    fun zh(hans: String): String = if (hans.isEmpty() || !traditional) hans else inlineWords.tr(hans)
 
     /** The Traditional Chinese of an English key, when the UI is in it and has one. */
-    fun hant(english: String): String? = if (traditional) tableHant.lookup(english) else null
+    fun hant(english: String): String? = if (traditional) hantWords.lookup(english) else null
 
     /** A format string's translation, for `String.format` call sites. */
     fun format(key: String, vararg args: Any?): String = tr(String.format(key, *args))
 
-    private val cache = HashMap<String, String>()
-    private val cacheHant = HashMap<String, String>()
-    private val cacheInline = HashMap<String, String>()
-    private val table: Table by lazy { read("zh-Hans") }
-    private val tableHant: Table by lazy { read("zh-Hant") }
-    private val tableInline: Table by lazy {
-        val t = Table()
-        val f = "l10n/zh-Hant.inline.strings"
-        // Its keys are whole strings of the app's own, so a short one
-        // ("%@ 个") is no risk of matching someone's title.
-        runCatching { Platform.context.assets.open(f).use { t.load(it.readBytes().toString(Charsets.UTF_8), minLetters = 1) } }
-            .onFailure { runCatching { Log.app.error("l10n: couldn't read $f: ${it.message}") } }
-        t
-    }
+    private val zhWords = Words("zh-Hans.strings", "zh-Hans.android.strings")
+    private val hantWords = Words("zh-Hant.strings", "zh-Hant.android.strings", fallback = zhWords)
+    private val koWords = Words("ko.strings", "ko.android.strings")
 
-    /** A table with nothing in it where there are no assets (a unit test's
-     *  JVM); the log call is guarded because `android.util.Log` throws there. */
-    private fun read(lang: String): Table {
-        val t = Table()
-        for (f in listOf("l10n/$lang.strings", "l10n/$lang.android.strings")) {
-            runCatching { Platform.context.assets.open(f).use { t.load(it.readBytes().toString(Charsets.UTF_8)) } }
-                .onFailure { runCatching { Log.app.error("l10n: couldn't read $f: ${it.message}") } }
+    /** Its keys are whole strings of the app's own, so a short one ("%@ 个")
+     *  is no risk of matching someone's title. */
+    private val inlineWords = Words("zh-Hant.inline.strings", minLetters = 1)
+
+    /** A language's files. One that can't be read (a unit test's JVM has no
+     *  assets) is empty; the log call is guarded because `android.util.Log`
+     *  throws there. */
+    private class Words(vararg files: String, private val fallback: Words? = null, minLetters: Int = 4) {
+        private val cache = HashMap<String, String>()
+        private val table: Table by lazy {
+            val t = Table()
+            for (f in files) {
+                runCatching { Platform.context.assets.open("l10n/$f").use { t.load(it.readBytes().toString(Charsets.UTF_8), minLetters) } }
+                    .onFailure { runCatching { Log.app.error("l10n: couldn't read $f: ${it.message}") } }
+            }
+            t
         }
-        return t
+
+        fun lookup(text: String): String? = table.lookup(text)
+
+        fun tr(text: String): String {
+            cache[text]?.let { return it }
+            val out = table.lookup(text) ?: fallback?.tr(text) ?: text
+            if (cache.size > 4096) cache.clear()
+            cache[text] = out
+            return out
+        }
     }
 
     private val blockCommentRe = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
 
     internal class Table {
         private val exact = HashMap<String, String>()
-        private val patterns = ArrayList<Pair<Regex, String>>()
+        private class Pattern(val rx: Regex, val value: String, val words: Int)
+        private val patterns = ArrayList<Pattern>()
 
         fun load(src: String, minLetters: Int = 4) {
             val body = src.replace(blockCommentRe, "")
             for (m in ENTRY.findAll(body)) add(unescape(m.groupValues[1]), unescape(m.groupValues[2]), minLetters)
+            // "Every %lld minutes" before "Every %@", which would take the minutes for its slot.
+            patterns.sortByDescending { it.words }
         }
 
         fun add(key: String, value: String, minLetters: Int = 4) {
             val k = norm(key)
             if (!SPEC.containsMatchIn(k)) { exact[k] = value; return }
             // A key that is mostly slots ("%@ · %@") would match anything.
-            if (SPEC.replace(k, "").count { it.isLetter() } < minLetters) return
+            val words = SPEC.replace(k, "").count { it.isLetter() }
+            if (words < minLetters) return
             val rx = StringBuilder("^")
             var last = 0
             var slot = 0
@@ -159,15 +170,15 @@ object L10n {
                 val idx = s.groupValues[1].toIntOrNull() ?: n
                 "\u0001${idx}\u0002"
             }.replace("\u0000", "%")
-            patterns += Regex(rx.toString(), RegexOption.DOT_MATCHES_ALL) to v
+            patterns += Pattern(Regex(rx.toString(), RegexOption.DOT_MATCHES_ALL), v, words)
         }
 
         fun lookup(text: String): String? {
             val k = norm(text)
             exact[k]?.let { return it }
-            for ((rx, v) in patterns) {
-                val m = rx.matchEntire(k) ?: continue
-                return SLOT.replace(v) { s -> m.groupValues.getOrNull(s.groupValues[1].toInt()) ?: "" }
+            for (p in patterns) {
+                val m = p.rx.matchEntire(k) ?: continue
+                return SLOT.replace(p.value) { s -> m.groupValues.getOrNull(s.groupValues[1].toInt()) ?: "" }
             }
             return null
         }

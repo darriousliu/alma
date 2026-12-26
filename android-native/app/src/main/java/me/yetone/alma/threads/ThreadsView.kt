@@ -1434,19 +1434,21 @@ private data class BotsSheet(val newRoom: Boolean = false, val withBot: String? 
 @Composable
 private fun rememberListClock(): ListClock {
     val context = LocalContext.current
-    val chinese = me.yetone.alma.support.L10n.chinese
+    val lang = me.yetone.alma.support.L10n.lang
     fun now(): ListClock {
         val system = java.util.Locale.getDefault()
         // The UI's language can be another than the phone's.
         val locale = when {
-            chinese -> if (system.language == "zh") system else java.util.Locale.SIMPLIFIED_CHINESE
-            else -> if (system.language == "zh") java.util.Locale.ENGLISH else system
+            lang == system.language -> system
+            lang == "zh" -> java.util.Locale.SIMPLIFIED_CHINESE
+            lang == "ko" -> java.util.Locale.KOREA
+            else -> if (system.language == "zh" || system.language == "ko") java.util.Locale.ENGLISH else system
         }
         val zone = java.time.ZoneId.systemDefault()
         return ListClock(java.time.LocalDate.now(zone), zone, locale, android.text.format.DateFormat.is24HourFormat(context))
     }
-    var clock by remember(chinese) { mutableStateOf(now()) }
-    DisposableEffect(context, chinese) {
+    var clock by remember(lang) { mutableStateOf(now()) }
+    DisposableEffect(context, lang) {
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: Context, i: android.content.Intent) { clock = now() }
         }
@@ -1460,7 +1462,7 @@ private fun rememberListClock(): ListClock {
         androidx.core.content.ContextCompat.registerReceiver(context, receiver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose { context.unregisterReceiver(receiver) }
     }
-    androidx.lifecycle.compose.LifecycleResumeEffect(chinese) { clock = now(); onPauseOrDispose { } }
+    androidx.lifecycle.compose.LifecycleResumeEffect(lang) { clock = now(); onPauseOrDispose { } }
     return clock
 }
 
