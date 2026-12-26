@@ -293,7 +293,7 @@
 "Important" = "중요";
 "In progress" = "진행 중";
 "Install Herdr Core" = "Herdr Core 설치";
-"Install an iOS runtime in Xcode or an Android emulator on the computer." = "컴퓨터의 Xcode에서 iOS 런타임을 설치하거나 Android 에뮬레이터를 설치하세요.";
+"Install an iOS runtime in Xcode, or create an emulator in Android Studio on the computer. Other Android emulators don't show here yet." = "컴퓨터의 Xcode에서 iOS 런타임을 설치하거나 Android Studio에서 에뮬레이터를 만드세요. 다른 Android 에뮬레이터는 아직 여기에 표시되지 않아요.";
 "Installing Herdr Core…" = "Herdr Core 설치 중…";
 "Interrupted" = "중단됨";
 "It's removed from this chat on your computer too. This can't be undone." = "컴퓨터의 이 채팅에서도 제거돼요. 되돌릴 수 없어요.";

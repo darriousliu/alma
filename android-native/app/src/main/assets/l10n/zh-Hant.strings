@@ -292,7 +292,7 @@
 "Important" = "重要";
 "In progress" = "進行中";
 "Install Herdr Core" = "立即安裝";
-"Install an iOS runtime in Xcode or an Android emulator on the computer." = "請在電腦上的 Xcode 中安裝 iOS 執行階段，或安裝 Android 模擬器。";
+"Install an iOS runtime in Xcode, or create an emulator in Android Studio on the computer. Other Android emulators don't show here yet." = "請在電腦上的 Xcode 中安裝 iOS 執行階段，或在 Android Studio 中建立模擬器。其他 Android 模擬器暫時不會顯示在這裡。";
 "Installing Herdr Core…" = "正在安裝 Herdr Core…";
 "Interrupted" = "已中斷";
 "It's removed from this chat on your computer too. This can't be undone." = "它也會從電腦上的這個對話中刪除，且無法撤銷。";
