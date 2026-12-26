@@ -752,7 +752,7 @@
 "Auto" = "자동";
 "As on Computer" = "컴퓨터 순서대로";
 "Needs You First" = "입력이 필요한 순";
-"%@ wouldn't quit, even when it was killed." = "kill해도 %@ 에이전트가 종료되지 않았어요.";
+"Timed out waiting for %@ to exit. Check the terminal before retrying." = "%@ 종료를 기다리다 시간이 초과됐어요. 다시 시도하기 전에 터미널을 확인하세요.";
 "%@ quit but didn't open again: %@" = "%@ 에이전트가 종료됐지만 다시 열리지 않았어요: %@";
 "%@ quit but didn't open again." = "%@ 에이전트가 종료됐지만 다시 열리지 않았어요.";
 "%@ has no session to open again yet." = "%@ 에이전트에는 아직 다시 열 세션이 없어요.";
@@ -1082,6 +1082,8 @@
 "Copied" = "복사됨";
 "Chat deleted" = "채팅을 삭제했어요";
 "%lld chats deleted" = "채팅 %lld개를 삭제했어요";
+"Chat archived" = "채팅을 아카이브했어요";
+"%lld chats archived" = "채팅 %lld개를 아카이브했어요";
 
 /* herdr chat, second design */
 "Stopping…" = "중지하는 중…";

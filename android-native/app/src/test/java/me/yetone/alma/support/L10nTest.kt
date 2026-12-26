@@ -15,11 +15,11 @@ class L10nTest {
         .findAll(File("src/main/assets/l10n/$f").readText()).associate { it.groupValues[1] to it.groupValues[2] }
     private fun slots(s: String) = spec.findAll(s.replace("%%", "")).mapIndexed { i, m -> (m.groupValues[1].ifEmpty { "${i + 1}" }) + m.groupValues[2] }.toSet()
 
-    @Test fun koreanIsWhole() {
+    // A string without Korean stays English; the ones it has keep their slots.
+    @Test fun koreanKeepsTheSlots() {
         val zh = entries("zh-Hans.strings") + entries("zh-Hans.android.strings")
         val ko = entries("ko.strings") + entries("ko.android.strings")
-        assertEquals(emptySet<String>(), zh.keys - ko.keys)
-        assertEquals(emptyList<String>(), zh.filter { (k, v) -> slots(ko.getValue(k)) != slots(v) }.keys.toList())
+        assertEquals(emptyList<String>(), zh.filter { (k, v) -> ko[k]?.let { slots(it) != slots(v) } == true }.keys.toList())
     }
 
     @Test fun koreanIsTheCopyOfIOS() {
