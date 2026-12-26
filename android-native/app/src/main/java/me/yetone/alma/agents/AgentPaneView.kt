@@ -1588,7 +1588,7 @@ private fun AgentChatView(
                     offline = !agents.connected,
                     placeholder = if (lead.links?.lead?.active == true) me.yetone.alma.lead.LeadL.placeholder else "Message ${HerdrAccount.named(pane.agent?.let { capitalized(it) } ?: "agent", pane.accountName)}",
                     replies = if (turnBusy || onItsWay) emptyList() else AgentReplies.chips(suggestion, turnReplies?.takeIf { it.first == lastTurnKey }?.second.orEmpty()),
-                    ships = !onItsWay && pane.agent != null && pane.agentStatus != AgentStatus.Working && pane.agentStatus != AgentStatus.Blocked && lastReply != null,
+                    ships = app.settings.shows(Feature.Ship) && !onItsWay && pane.agent != null && pane.agentStatus != AgentStatus.Working && pane.agentStatus != AgentStatus.Blocked && lastReply != null,
                     focusRequest = composerFocus,
                     restoredPrompt = restoredPrompt,
                     quotes = quotes,
