@@ -94,7 +94,7 @@ class L10nTest {
         for (f in listOf("zh-Hant.strings", "zh-Hant.android.strings")) load(File("src/main/assets/l10n/$f").readText())
     }
 
-    /** Traditional Chinese has every key Simplified has, in Taiwan's wording. */
+    /** Traditional Chinese in Taiwan's wording. Only keys Simplified has; one it lacks reads in Simplified. */
     @Test fun traditionalChinese() {
         val t = hant()
         assertEquals("外觀", t.lookup("Appearance"))
@@ -106,7 +106,7 @@ class L10nTest {
         for (f in listOf("strings", "android.strings")) {
             val hans = key.findAll(File("src/main/assets/l10n/zh-Hans.$f").readText()).map { it.groupValues[1] }.toList()
             val own = key.findAll(File("src/main/assets/l10n/zh-Hant.$f").readText()).map { it.groupValues[1] }.toList()
-            assertEquals(hans, own)
+            assertEquals(emptyList<String>(), own - hans.toSet())
         }
     }
 

@@ -1439,15 +1439,15 @@ private fun rememberListClock(): ListClock {
         val system = java.util.Locale.getDefault()
         // The UI's language can be another than the phone's.
         val locale = when {
-            lang == system.language -> system
-            lang == "zh" -> java.util.Locale.SIMPLIFIED_CHINESE
+            lang == system.language && (lang != "zh" || me.yetone.alma.support.L10n.isTraditional(system) == me.yetone.alma.support.L10n.traditional) -> system
+            lang == "zh" -> me.yetone.alma.support.L10n.chineseLocale
             lang == "ko" -> java.util.Locale.KOREA
             else -> if (system.language == "zh" || system.language == "ko") java.util.Locale.ENGLISH else system
         }
         val zone = java.time.ZoneId.systemDefault()
         return ListClock(java.time.LocalDate.now(zone), zone, locale, android.text.format.DateFormat.is24HourFormat(context))
     }
-    var clock by remember(lang) { mutableStateOf(now()) }
+    var clock by remember(me.yetone.alma.support.L10n.choice) { mutableStateOf(now()) }
     DisposableEffect(context, lang) {
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: Context, i: android.content.Intent) { clock = now() }
