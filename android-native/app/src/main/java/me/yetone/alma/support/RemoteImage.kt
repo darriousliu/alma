@@ -93,6 +93,7 @@ object ImageCache {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
     private val inflight = HashMap<String, Deferred<LoadOutcome>>()
+    private val whole = SharedFetch<ByteArray>(fetchScope)
     private val lastScopeForUrl = HashMap<String, String>()
     private var memoryWatch: android.content.ComponentCallbacks2? = null
 
@@ -114,8 +115,8 @@ object ImageCache {
             images.get(key)?.let { return LoadOutcome.Loaded(it) }
             inflight[key] ?: fetchScope.async {
                 val outcome = try {
-                    val data = api.imageData(url)
                     val screen = screenPixels()
+                    val data = api.chatImageData(url, screen.second)
                     val bmp = withContext(Dispatchers.Default) { decode(data, screen) }
                     if (bmp != null) LoadOutcome.Loaded(bmp)
                     else {
@@ -154,7 +155,8 @@ object ImageCache {
     private suspend fun bytes(url: String, api: AlmaApi?, file: File?): ByteArray? =
         file?.let { withContext(Dispatchers.IO) { runCatching { it.readBytes() }.getOrNull() } }
         ?: if (url.startsWith("data:")) withContext(Dispatchers.Default) { java.util.Base64.getDecoder().decode(url.substringAfter(',')) }
-        else api?.imageData(url)
+        // The page and the look whether it moves ask at the same moment.
+        else api?.let { whole.of(cacheKey(url, it.scope)) { it.imageData(url) } }
 
     /** The picture as sent, for the full-screen viewer and saving. Not kept decoded; its bytes come from the disk cache when the chat showed it. */
     suspend fun fullImage(url: String, api: AlmaApi?, file: File? = null): Bitmap? {
