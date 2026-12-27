@@ -282,7 +282,11 @@ class ScreenLiveModel(private val app: AppModel, private val computer: String? =
 
     fun setShortcutPreset(preset: ScreenShortcutPreset) {
         if (_shortcutPreset.value == preset) return
+        val before = ScreenModifier.main(resolvedShortcutPlatform)
         _shortcutPreset.value = preset
+        // ⌘ and Super trade places: one held on the old keys has no key left
+        // to let it go.
+        if (ScreenModifier.main(resolvedShortcutPlatform) != before) modifiers = ScreenModifiers()
         runCatching { Defaults.set(ScreenShortcutPreset.PREF_KEY, preset.key) }
     }
 
