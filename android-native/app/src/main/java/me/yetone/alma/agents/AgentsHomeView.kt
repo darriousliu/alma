@@ -836,7 +836,8 @@ fun AgentsHomeView(
             val p = snapshot.pane(pane) ?: continue
             if (p.tabID !in said) said[p.tabID] = pane to snippet
         }
-        val out = order.filter { (tab, _) -> AgentSearch.matches(terms, AgentSearch.fields(snapshot, tab, agents?.pr(tab)?.first)) }
+        val words = remember { AgentSearch.Words() }
+        val out = order.filter { (tab, _) -> words.matches(terms, tab.id, AgentSearch.fields(snapshot, tab, agents?.pr(tab)?.first)) }
             .map { (tab, r) -> Triple(tab, r, said[tab.id]?.second) }
             .toMutableList()
         // Then the chats found only by their words, in the list's order.
@@ -1663,10 +1664,11 @@ fun AgentsHomeView(
         }
 
         if (searching) {
-            item("search") {
-                Column {
-                    results.forEachIndexed { i, (tab, r, snippet) -> key(tab.id) { tabRow(tab, separator = i < results.lastIndex, route = r, snippet = snippet) } }
-                }
+            // A row of its own for each: one letter can match hundreds of
+            // chats, and in one item every one of them was made at once.
+            items(results.size, key = { "found-" + results[it].first.id }, contentType = { "found" }) { i ->
+                val (tab, r, snippet) = results[i]
+                tabRow(tab, separator = i < results.lastIndex, route = r, snippet = snippet)
             }
             return@AgentListPage
         }
