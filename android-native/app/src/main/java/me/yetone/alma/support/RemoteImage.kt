@@ -12,7 +12,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -20,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +74,9 @@ object ImageCache {
     const val DISPLAY_PIXELS = 1600
     /** The tallest a chat image is drawn, in dp ([RemoteImage]'s default). */
     const val DISPLAY_HEIGHT = 260
+    /** Width to height of the narrowest a chat image is drawn: a longer one
+     *  (a scrolled page) shows its top, not a thread of a few dp. */
+    const val NARROWEST = 0.4f
 
     sealed interface LoadOutcome {
         data class Loaded(val bitmap: Bitmap) : LoadOutcome
@@ -248,6 +254,13 @@ object ImageCache {
     }
 
     /** Synchronous peek, so a re-composed row shows a cached image without a placeholder frame. */
+    /** Pictures a computer said it doesn't have, asked for once a run. */
+    private val missing = HashSet<String>()
+
+    fun isMissing(url: String, api: AlmaApi?): Boolean = synchronized(missing) { cacheKey(url, api?.scope) in missing }
+
+    fun noteMissing(url: String, api: AlmaApi?) { synchronized(missing) { missing += cacheKey(url, api?.scope) } }
+
     fun cached(url: String, scope: String? = null): Bitmap? {
         images.get(cacheKey(url, scope))?.let { return it }
         if (scope == null) {
@@ -271,7 +284,12 @@ object ImageCache {
      */
     fun chatPixels(w: Int, h: Int, floor: Int, screenLong: Int, tall: Int): Int {
         if (w <= 0 || h <= 0) return floor
-        val drawn = if (w > h) minOf(screenLong, (tall.toLong() * w / h).toInt()) else tall
+        val drawn = when {
+            w > h -> minOf(screenLong, (tall.toLong() * w / h).toInt())
+            // Drawn cropped, as wide as that; a texture any phone can hold.
+            w < h * NARROWEST -> minOf(4096, (tall * NARROWEST * h / w).toInt())
+            else -> tall
+        }
         return minOf(maxOf(floor, drawn), maxOf(w, h))
     }
 
@@ -386,7 +404,7 @@ internal enum class Turn(/** The number a JPEG has for it. */ val said: Int, val
 private val RETRY_DELAYS_MS = longArrayOf(600L, 1500L, 3000L)
 
 @Composable
-fun RemoteImage(url: String, maxHeight: Dp = 260.dp) {
+fun RemoteImage(url: String, maxHeight: Dp = 260.dp, parts: List<String> = emptyList()) {
     val app = LocalApp.current
     val lightbox = LocalLightbox.current
     val computer = LocalHerdrComputer.current
@@ -400,17 +418,28 @@ fun RemoteImage(url: String, maxHeight: Dp = 260.dp) {
     }
     var image by remember(resolvedScope, url) { mutableStateOf(ImageCache.cached(url, resolvedScope)) }
     var failed by remember(resolvedScope, url) { mutableStateOf(false) }
+    var missing by remember(resolvedScope, url) { mutableStateOf(parts.isNotEmpty() && ImageCache.isMissing(url, resolvedApi)) }
+    if (missing) {
+        // A cut picture this computer can't put together (MessagePictures.kt).
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            parts.forEach { key(it) { RemoteImage(it, maxHeight) } }
+        }
+        return
+    }
     var retryTick by remember(resolvedScope, url) { mutableIntStateOf(0) }
 
     val img = image ?: ImageCache.cached(url, resolvedScope)
     if (img != null) {
+        val aspect = img.width.toFloat() / img.height.coerceAtLeast(1)
+        val long = aspect < ImageCache.NARROWEST
         Image(
             img.asImageBitmap(),
             contentDescription = null,
-            contentScale = ContentScale.Fit,
+            contentScale = if (long) ContentScale.Crop else ContentScale.Fit,
+            alignment = if (long) Alignment.TopCenter else Alignment.Center,
             modifier = Modifier
                 .heightIn(max = maxHeight)
-                .aspectRatio(img.width.toFloat() / img.height.coerceAtLeast(1), matchHeightConstraintsFirst = true)
+                .aspectRatio(aspect.coerceAtLeast(ImageCache.NARROWEST), matchHeightConstraintsFirst = true)
                 .clip(RoundedCornerShape(14.dp))
                 .semantics { contentDescription = "Image"; onClick("Opens full screen") { lightbox?.show(img, url); true } }
                 .pressable { lightbox?.show(img, url) },
@@ -465,10 +494,16 @@ fun RemoteImage(url: String, maxHeight: Dp = 260.dp) {
                     return@LaunchedEffect
                 }
                 ImageCache.LoadOutcome.Permanent -> {
+                    if (parts.isNotEmpty()) { ImageCache.noteMissing(url, api); missing = true }
                     failed = true
                     return@LaunchedEffect
                 }
                 ImageCache.LoadOutcome.NotFound -> {
+                    if (parts.isNotEmpty()) {
+                        ImageCache.noteMissing(url, api)
+                        missing = true
+                        return@LaunchedEffect
+                    }
                     if (attempt > 0) {
                         failed = true
                         return@LaunchedEffect

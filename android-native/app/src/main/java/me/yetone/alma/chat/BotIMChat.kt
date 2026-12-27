@@ -447,10 +447,12 @@ private fun IMBubble(row: BotIMRow, group: Boolean, live: Boolean, modifier: Mod
     ) {
         row.message.metadata.replyTo?.let { IMQuote(it, row.self) }
         row.message.metadata.voice?.let { VoiceCapsule(it, ink, fill) }
-        row.files.forEach { p ->
+        row.files.forEachIndexed { k, p ->
             androidx.compose.runtime.key(p.id) {
-                if ((p.mediaType ?: "").startsWith("image/")) {
-                    Box(Modifier.clip(RoundedCornerShape(12.dp))) { RemoteImage(p.url ?: "") }
+                if (p.isPicture) {
+                    messagePictureAt(row.files, k)?.let {
+                        Box(Modifier.clip(RoundedCornerShape(12.dp))) { RemoteImage(it.url, parts = it.parts) }
+                    }
                 } else {
                     ChatFilePart(p)
                 }

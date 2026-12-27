@@ -86,6 +86,7 @@ import me.yetone.alma.lead.leadOpen
 import me.yetone.alma.support.Defaults
 import me.yetone.alma.support.ErrorDisclosure
 import me.yetone.alma.support.Haptics
+import me.yetone.alma.support.ImageCache
 import me.yetone.alma.support.JsonValue
 import me.yetone.alma.support.Log
 import me.yetone.alma.threads.RenameDraft
@@ -1027,9 +1028,9 @@ fun ChatView(
     }
     LaunchedEffect(model) {
         lightbox.gallery = {
-            model.messages.flatMap { it.parts }
-                .filter { it.kind == PartKind.File && (it.mediaType ?: "").startsWith("image/") }
-                .mapNotNull { it.url }
+            model.messages.flatMap { m -> messagePictures(m.parts.filter { it.kind == PartKind.File }) }
+                .flatMap { if (ImageCache.isMissing(it.url, app.api)) it.parts else listOf(it.url) }
+                .filter { it.isNotEmpty() }
         }
         delay(400)
         logLayout("settled")

@@ -538,8 +538,8 @@ private fun UserRow(message: ChatMessage, generating: Boolean, turnFold: List<Tu
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             message.metadata.replyTo?.let { ReplyQuote(it) }
-            files.filter { (it.mediaType ?: "").startsWith("image/") }.forEach { p ->
-                androidx.compose.runtime.key(p.id) { RemoteImage(p.url ?: "", maxHeight = 220.dp) }
+            messagePictures(files).forEach { p ->
+                androidx.compose.runtime.key(p.id) { RemoteImage(p.url, maxHeight = 220.dp, parts = p.parts) }
             }
             files.filter { !(it.mediaType ?: "").startsWith("image/") }.forEach { p ->
                 androidx.compose.runtime.key(p.id) { ChatFilePart(p) }
