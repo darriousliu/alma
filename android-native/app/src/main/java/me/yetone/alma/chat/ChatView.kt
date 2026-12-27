@@ -1069,6 +1069,14 @@ fun ChatView(
         onDispose { lifecycle.removeObserver(observer) }
     }
 
+    // A picture takes its real size when it arrives, and the end is held in
+    // that very frame (postmortem/742).
+    val holdEnd = rememberUpdatedState {
+        val gliding = memo.pinJob?.isActive == true
+        if (gliding) memo.pinAgain = true
+        if (follow && !memo.dragging && !gliding && !listState.isScrollInProgress) listState.requestScrollToItem(pinIndex())
+    }
+
     // MARK: layout
 
     val systemUris = LocalUriHandler.current
@@ -1078,6 +1086,7 @@ fun ChatView(
         LocalThread provides model,
         me.yetone.alma.design.LocalSendFlight provides model.flight,
         LocalLightbox provides lightbox,
+        me.yetone.alma.support.LocalKeepsEnd provides remember { { holdEnd.value() } },
         me.yetone.alma.design.LocalChatCanvas provides true,
         LocalAnswerAnchors provides answerAnchors,
         LocalUriHandler provides remember(ws, systemUris) { WorkspaceUriHandler(ws, systemUris) },

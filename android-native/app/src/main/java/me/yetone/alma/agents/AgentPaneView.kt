@@ -2078,6 +2078,14 @@ private fun AgentTranscript(
         // The same lambda each time: a new one, through a static local,
         // composed every row again whenever the transcript did.
         me.yetone.alma.chat.LocalListScrolling provides remember(list) { { list.isScrollInProgress } },
+        // A picture that takes its real size holds the end in that frame,
+        // not a frame later (postmortem/742).
+        me.yetone.alma.support.LocalKeepsEnd provides remember(list, glide) {
+            {
+                val n = list.layoutInfo.totalItemsCount
+                if (n > 0 && following && !glide.on && !list.isScrollInProgress) list.requestScrollToItem(n - 1, Int.MAX_VALUE / 2)
+            }
+        },
     ) {
         LazyColumn(
             state = list,

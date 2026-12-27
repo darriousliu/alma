@@ -688,6 +688,14 @@ private fun SideChatReading(
         done()
     }
 
+    // A picture takes its real size when it arrives, and the end is held in
+    // that very frame (postmortem/742).
+    val holdEnd = rememberUpdatedState {
+        val gliding = memo.pinJob?.isActive == true
+        if (gliding) memo.pinAgain = true
+        if (follow && !memo.dragging && !gliding && !listState.isScrollInProgress) listState.requestScrollToItem(pinIndex())
+    }
+
     // MARK: layout
 
     val systemUris = LocalUriHandler.current
@@ -696,6 +704,7 @@ private fun SideChatReading(
         LocalThread provides model,
         LocalSendFlight provides model.flight,
         LocalLightbox provides lightbox,
+        me.yetone.alma.support.LocalKeepsEnd provides remember { { holdEnd.value() } },
         LocalChatCanvas provides true,
         LocalAnswerAnchors provides answerAnchors,
         LocalUriHandler provides remember(ws, systemUris) { WorkspaceUriHandler(ws, systemUris) },
