@@ -701,14 +701,19 @@ fun IosSection(
 ) {
     if (LocalStages.current?.turn() == false) return
     Column(modifier.fillMaxWidth().padding(horizontal = SettingsGrid.pagePadX)) {
-        if (header != null) {
-            // iOS 26 section headers: headline-sized, sentence case (measured 17pt;
-            // 20.5pt from the text's centre to the card).
-            T(header, IosFont.headline, Theme.Text.primary, Modifier.padding(start = SettingsGrid.cardPadX, end = SettingsGrid.cardPadX, bottom = SettingsGrid.headerBottom, top = SettingsGrid.headerTop))
-        }
+        if (header != null) SectionHead(header)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(SettingsGrid.cardRadius)).background(LocalSectionFill.current ?: Theme.Surface.cell), content = content)
         SectionFoot(footer)
     }
+}
+
+/**
+ * iOS 26 section headers: headline-sized, sentence case (measured 17pt;
+ * 20.5pt from the text's centre to the card).
+ */
+@Composable
+private fun SectionHead(header: String, modifier: Modifier = Modifier) {
+    T(header, IosFont.headline, Theme.Text.primary, modifier.padding(start = SettingsGrid.cardPadX, end = SettingsGrid.cardPadX, bottom = SettingsGrid.headerBottom, top = SettingsGrid.headerTop))
 }
 
 /** What follows a card: its footer, and the way to the next one. */
@@ -731,7 +736,8 @@ private fun SectionFoot(footer: String?, modifier: Modifier = Modifier) {
  * An [IosSection] of any number of rows, as items of a lazy list: only the rows
  * near the screen are made, each with its piece of the card (postmortem 568).
  */
-fun <T> LazyListScope.iosSection(rows: List<T>, key: (T) -> String, footer: String? = null, row: @Composable (Int, T) -> Unit) {
+fun <T> LazyListScope.iosSection(rows: List<T>, key: (T) -> String, footer: String? = null, header: String? = null, row: @Composable (Int, T) -> Unit) {
+    if (header != null) item(contentType = "head") { SectionHead(header, Modifier.padding(horizontal = SettingsGrid.pagePadX)) }
     // A lazy list stops the app at a key it has seen: a second one goes by its place.
     val seen = HashSet<String>(rows.size * 2)
     val keys = rows.mapIndexed { i, r -> key(r).takeIf(seen::add) ?: i }

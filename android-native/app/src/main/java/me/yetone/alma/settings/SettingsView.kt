@@ -9,6 +9,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,7 +30,10 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.yetone.alma.app.AlmaApplication
 import me.yetone.alma.app.AppIconManager
 import me.yetone.alma.app.Appearance
 import me.yetone.alma.app.AppModel
@@ -424,7 +429,7 @@ private fun SettingsRoot(
                     )
                 }
                 ListSeparator(Modifier.padding(horizontal = SettingsGrid.cardPadX))
-                IosRow(onClick = { push(SettingsPage.APP_ICON) }) {
+                IosRow(Modifier.beforeTap(::warmAppIcons), onClick = { push(SettingsPage.APP_ICON) }) {
                     T("App Icon", IosFont.body, Theme.Text.primary, maxLines = 1)
                     Spacer(Modifier.width(SettingsGrid.valueGapX).weight(1f))
                     T(AppIconManager.current.title, IosFont.body, Sys.secondaryLabel, maxLines = 1)
@@ -869,9 +874,8 @@ private fun dateTime(i: Instant): String {
 
 /** A pushed page in the settings stack: the grouped list under an inline bar with a back button. */
 @Composable
-internal fun SettingsPageScaffold(title: String, trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    val nav = LocalNav.current
-    Box(Modifier.fillMaxSize().background(Theme.Surface.grouped)) {
+internal fun SettingsPageScaffold(title: String, trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) =
+    SettingsPageFrame(title, trailing) {
         Column(
             Modifier.fillMaxSize().glassSource().verticalScroll(rememberScrollState())
                 .padding(top = SettingsGrid.sheetTop + SettingsGrid.navBarH + SettingsGrid.pushedTop).iosBottomSafeArea(),
@@ -879,6 +883,27 @@ internal fun SettingsPageScaffold(title: String, trailing: @Composable RowScope.
             // A header-less first section sits lower on iOS (measured), as in VoiceInputSettings.
             content()
         }
+    }
+
+/** [SettingsPageScaffold] for a page with a long list on it: only the rows near the screen are made (postmortem 679). */
+@Composable
+internal fun SettingsListScaffold(title: String, trailing: @Composable RowScope.() -> Unit = {}, content: LazyListScope.() -> Unit) =
+    SettingsPageFrame(title, trailing) {
+        LazyColumn(
+            Modifier.fillMaxSize().glassSource(),
+            contentPadding = PaddingValues(
+                top = SettingsGrid.sheetTop + SettingsGrid.navBarH + SettingsGrid.pushedTop,
+                bottom = iosBottomInsets.asPaddingValues().calculateBottomPadding(),
+            ),
+            content = content,
+        )
+    }
+
+@Composable
+private fun SettingsPageFrame(title: String, trailing: @Composable RowScope.() -> Unit, list: @Composable () -> Unit) {
+    val nav = LocalNav.current
+    Box(Modifier.fillMaxSize().background(Theme.Surface.grouped)) {
+        list()
         NavBar(
             title = { NavTitle(title) },
             modifier = Modifier.consumeWindowInsets(WindowInsets.statusBars),
@@ -896,8 +921,7 @@ internal fun SettingsPageScaffold(title: String, trailing: @Composable RowScope.
  */
 @Composable
 private fun TerminalFontPicker() {
-    @Suppress("UNUSED_VARIABLE") val tick = TerminalFont.changed
-    val selected = TerminalFont.current
+    var selected by remember { mutableStateOf(TerminalFont.current) }
 
     SettingsPageScaffold("Terminal Font") {
         IosSection(footer = "Every face has the Nerd Font symbols, so a prompt that draws icons on your computer draws them here too.") {
@@ -906,7 +930,14 @@ private fun TerminalFontPicker() {
                 IosRow(
                     onClick = {
                         Haptics.selection()
-                        TerminalFont.current = face
+                        selected = face
+                        // A terminal open behind this page takes the face as soon as it
+                        // is chosen: unpacked first, so nothing of it is read on this
+                        // thread. In the app's scope, for the page may be left at once.
+                        AlmaApplication.app.scope.launch {
+                            withContext(Dispatchers.IO) { face.unpack(Platform.context) }
+                            if (selected == face) TerminalFont.current = face
+                        }
                     },
                     separator = i < faces.lastIndex,
                 ) {
@@ -916,7 +947,7 @@ private fun TerminalFontPicker() {
                         T(face.title, IosFont.body, Theme.Text.primary, maxLines = 1)
                         T(
                             TerminalFont.sample,
-                            TextStyle(fontFamily = face.fontFamily, fontSize = 13.sp, letterSpacing = 0.em),
+                            TextStyle(fontFamily = face.sampleFamily, fontSize = 13.sp, letterSpacing = 0.em),
                             Theme.Text.secondary, maxLines = 1,
                         )
                     }
@@ -967,21 +998,20 @@ private fun TerminalSchemePicker() {
         else -> TerminalScheme.base46(macName)?.title ?: "The computer's theme is not here yet"
     }
 
-    SettingsPageScaffold("Color Scheme") {
-        IosSection(footer = "Same as Computer paints the theme the computer has chosen for this appearance, so both terminals look alike.") {
-            row(
-                TerminalScheme.Choice.Mac, "Same as Computer", macSubtitle,
-                TerminalScheme.base46(macName) ?: TerminalScheme.alma(dark), separator = true,
-            )
-            row(TerminalScheme.Choice.Alma, "Alma", "Follows this device's appearance", TerminalScheme.alma(dark), separator = false)
+    SettingsListScaffold("Color Scheme") {
+        item {
+            IosSection(footer = "Same as Computer paints the theme the computer has chosen for this appearance, so both terminals look alike.") {
+                row(
+                    TerminalScheme.Choice.Mac, "Same as Computer", macSubtitle,
+                    TerminalScheme.base46(macName) ?: TerminalScheme.alma(dark), separator = true,
+                )
+                row(TerminalScheme.Choice.Alma, "Alma", "Follows this device's appearance", TerminalScheme.alma(dark), separator = false)
+            }
         }
-        IosSection(header = "Dark") {
-            val list = TerminalScheme.darkSchemes
-            list.forEachIndexed { i, s -> row(TerminalScheme.Choice.Scheme(s.id), s.title, null, s, i < list.lastIndex) }
-        }
-        IosSection(header = "Light") {
-            val list = TerminalScheme.lightSchemes
-            list.forEachIndexed { i, s -> row(TerminalScheme.Choice.Scheme(s.id), s.title, null, s, i < list.lastIndex) }
+        for ((header, list) in listOf("Dark" to TerminalScheme.darkSchemes, "Light" to TerminalScheme.lightSchemes)) {
+            iosSection(list, { "$header/${it.id}" }, header = header) { i, s ->
+                row(TerminalScheme.Choice.Scheme(s.id), s.title, null, s, i < list.lastIndex)
+            }
         }
     }
 }
@@ -1111,9 +1141,9 @@ private fun SkillsSettings(app: AppModel) {
             }
         }
     }
-    SettingsPageScaffold("Skills") {
+    SettingsListScaffold("Skills") {
         prefs?.let { p ->
-            IosSection(
+            item(key = "learn") { IosSection(
                 footer = if (p.autoSave) "After a chat with many tool calls, Alma saves what it learned as a skill."
                 else "After a chat with many tool calls, Alma suggests a skill under the reply for you to create or dismiss.",
             ) {
@@ -1127,30 +1157,27 @@ private fun SkillsSettings(app: AppModel) {
                         IosToggle(p.autoSave, { setPref("autoSave", it, p.copy(autoSave = it)) })
                     }
                 }
-            }
+            } }
         }
         val list = skills
         if (list != null) {
-            IosSection(header = "Skills") {
-                if (list.isEmpty()) {
-                    IosRow(separator = false) { T("No skills yet", IosFont.body, Sys.secondaryLabel) }
-                }
-                list.forEachIndexed { i, s ->
-                    IosRow(separator = i < list.size - 1, contentPadding = SettingsGrid.controlRowPadding) {
-                        Column(Modifier.weight(1f)) {
-                            T(s.name, IosFont.body, Theme.Text.primary, maxLines = 1)
-                            if (s.description.isNotEmpty()) T(s.description, IosFont.footnote, Sys.secondaryLabel, maxLines = 2)
-                        }
-                        Spacer(Modifier.width(SettingsGrid.accessoryGapX))
-                        IosToggle(s.enabled, { setEnabled(s.id, it) })
+            if (list.isEmpty()) {
+                item(key = "none") { IosSection(header = "Skills") { IosRow(separator = false) { T("No skills yet", IosFont.body, Sys.secondaryLabel) } } }
+            } else iosSection(list, { "skill/" + it.id }, header = "Skills") { i, s ->
+                IosRow(separator = i < list.size - 1, contentPadding = SettingsGrid.controlRowPadding) {
+                    Column(Modifier.weight(1f)) {
+                        T(s.name, IosFont.body, Theme.Text.primary, maxLines = 1)
+                        if (s.description.isNotEmpty()) T(s.description, IosFont.footnote, Sys.secondaryLabel, maxLines = 2)
                     }
+                    Spacer(Modifier.width(SettingsGrid.accessoryGapX))
+                    IosToggle(s.enabled, { setEnabled(s.id, it) })
                 }
             }
         } else if (failure == null) {
-            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { Spinner() }
+            item(key = "wait") { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { Spinner() } }
         }
         failure?.let { f ->
-            IosSection { IosRow(separator = false) { T(f, IosFont.body, Theme.Text.destructive) } }
+            item(key = "failure") { IosSection { IosRow(separator = false) { T(f, IosFont.body, Theme.Text.destructive) } } }
         }
     }
 }

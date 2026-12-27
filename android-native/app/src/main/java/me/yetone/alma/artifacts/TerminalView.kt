@@ -169,13 +169,13 @@ fun TerminalTabView(ws: TerminalSource) {
             !ws.terminalsLoaded -> Box(Modifier.fillMaxSize().iosBottomSafeArea(), contentAlignment = Alignment.Center) { Spinner() }
             ws.terminals.isEmpty() -> Box(Modifier.fillMaxSize().iosBottomSafeArea(), contentAlignment = Alignment.Center) {
                 ContentUnavailable("No terminals", "terminal", "Open one here and it opens on your computer too, in this project.") {
-                    // Measured on iOS 26: a 113x28pt capsule, its 15pt regular
-                    // label in the root foreground (#1A1A1A), not white.
+                    // Measured on iOS 26: a 113x28pt capsule with a 15pt regular
+                    // label, in the accent's own foreground.
                     ProminentButton(radius = 14.dp, height = 28.dp, padding = 11.5.dp, onClick = {
                         Haptics.selection()
                         scope.launch { ws.createTerminal() }
                     }) {
-                        T("New Terminal", IosFont.subheadline, Theme.Text.primary)
+                        T("New Terminal", IosFont.subheadline, Theme.Palette.primaryForeground)
                     }
                 }
             }
