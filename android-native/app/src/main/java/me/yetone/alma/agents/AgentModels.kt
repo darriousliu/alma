@@ -856,6 +856,10 @@ data class HerdrToolCall(
     /** A background job's start, so its card can say how long it ran. */
     val startedAt: java.time.Instant? = null,
 ) {
+    /** The files it gave the user with `alma send`. Read once: the chat asks
+     *  each time it draws. */
+    val sent: List<HerdrSent.Sent> by lazy(LazyThreadSafetyMode.PUBLICATION) { HerdrSent.read(this) }
+
     fun string(key: String): String? = input[key]?.string
 
     companion object {
