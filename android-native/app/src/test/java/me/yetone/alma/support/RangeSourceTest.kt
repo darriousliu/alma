@@ -185,6 +185,65 @@ class RangeSourceTest {
         }
     }
 
+    /** While the app asks its computer for something, the lanes read nothing; then they go on where they were. */
+    @Test fun theLanesStandAsideAndGoOn() {
+        val (old, new) = apks()
+        Cdn(new, rate = 200_000).use { cdn ->
+            val aside = AtomicBoolean()
+            val seen = AtomicLong()
+            val still = mutableListOf<Long>()
+            val away = thread {
+                Thread.sleep(500); aside.set(true)
+                Thread.sleep(300); still += seen.get()
+                Thread.sleep(1_200); still += seen.get()
+                aside.set(false)
+            }
+            val out = tmp.newFile("out.apk")
+            val source = RangeSource(cdn.url, new.length(), "test", quiet = { true }, aside = aside::get)
+            DeltaApk.build(old, source, out) { done, _ -> seen.accumulateAndGet(done, ::maxOf) }
+            source.close(); away.join()
+            assertArrayEquals(new.readBytes(), out.readBytes())
+            assertTrue("nothing had come before", still[0] > 0)
+            assertEquals("came while standing aside", still[0], still[1])
+        }
+    }
+
+    /** An abandoned download ends even while it stands aside. */
+    @Test fun standingAsideEndsWithTheDownload() {
+        val (old, new) = apks()
+        Cdn(new).use { cdn ->
+            val alive = AtomicBoolean(true)
+            thread { Thread.sleep(600); alive.set(false) }
+            val began = System.nanoTime()
+            try {
+                DeltaApk.build(old, RangeSource(cdn.url, new.length(), "test", alive = alive::get, aside = { true }), tmp.newFile("out.apk"))
+                fail("built")
+            } catch (_: CancellationException) {
+            }
+            assertTrue((System.nanoTime() - began) / 1_000_000 < 3_000)
+        }
+    }
+
+    /** Somebody taps the update while it downloads by itself: what is left comes over connections of the system's size. */
+    @Test fun aTapOnTheWayOpensTheLanesUp() {
+        val (old, new) = apks()
+        Cdn(new, rate = 200_000).use { cdn ->
+            val quiet = AtomicBoolean(true)
+            var before = 0
+            thread { Thread.sleep(500); before = cdn.connections.get(); quiet.set(false) }
+            val out = tmp.newFile("out.apk")
+            val source = RangeSource(cdn.url, new.length(), "test", quiet = quiet::get)
+            DeltaApk.build(old, source, out)
+            source.close()
+            assertArrayEquals(new.readBytes(), out.readBytes())
+            assertTrue("$before connections, then ${cdn.connections.get()}", before in 1..<cdn.connections.get())
+        }
+    }
+
+    @Test fun aNarrowSocketAsksForLittleAtATime() {
+        assertTrue(Narrow(16 * 1024).createSocket().use { it.receiveBufferSize } in 8 * 1024..64 * 1024)
+    }
+
     @Test fun aNetworkAwayForSecondsIsWaitedFor() {
         val (old, new) = apks()
         Cdn(new, rate = 200_000).use { cdn ->

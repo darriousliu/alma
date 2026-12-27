@@ -35,6 +35,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import me.yetone.alma.BuildConfig
 import me.yetone.alma.R
+import me.yetone.alma.networking.OwnTraffic
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -396,6 +397,12 @@ object AppUpdate {
         return !networkCosts
     }
 
+    /** A download nobody waits for leaves the line to what the app itself is asking for. */
+    private fun standsAside() = unasked() && OwnTraffic.busy()
+
+    /** A download nobody tapped for, and so nobody waits for. */
+    private fun unasked() = !installAfterDownload
+
     /** What a tap on the update does: restart into a downloaded one, else fetch it and then restart. */
     fun update(release: Release) {
         problem = null
@@ -448,7 +455,7 @@ object AppUpdate {
         if (dest.exists()) return
         val url = ReleaseTags.profileUrl(r.url) ?: return
         val part = File(dir, dest.name + ".part")
-        val source = RangeSource(url, null, "Alma-Android/$current", lanes = 1, alive = alive)
+        val source = RangeSource(url, null, "Alma-Android/$current", lanes = 1, alive = alive, quiet = ::unasked, aside = ::standsAside)
         val bytes = try {
             if (source.size > ReleaseTags.PROFILE_MAX) throw IOException("too big")
             val out = java.io.ByteArrayOutputStream(source.size.toInt())
@@ -470,7 +477,7 @@ object AppUpdate {
         val installed = File(Platform.context.applicationInfo.sourceDir)
         val built = runCatching {
             val began = System.nanoTime()
-            val source = RangeSource(r.url, total, "Alma-Android/$current", alive = alive)
+            val source = RangeSource(r.url, total, "Alma-Android/$current", alive = alive, quiet = ::unasked, aside = ::standsAside)
             val plan = try {
                 DeltaApk.build(installed, source, part, alive) { n, of -> step(n, of) }
             } finally { source.close() }
@@ -510,7 +517,8 @@ object AppUpdate {
 
     private fun full(r: Release, out: File, alive: () -> Boolean) {
         val req = Request.Builder().url(r.url).header("User-Agent", "Alma-Android/$current").build()
-        client.newCall(req).execute().use { resp ->
+        val line = if (unasked()) client.newBuilder().socketFactory(Narrow(RangeSource.LANES * RangeSource.QUIET_WINDOW)).build() else client
+        line.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
             val body = resp.body ?: throw IOException("empty")
             val total = body.contentLength().takeIf { it > 0 } ?: r.size
@@ -523,6 +531,7 @@ object AppUpdate {
                         val n = i.read(buf); if (n < 0) break
                         o.write(buf, 0, n); got += n
                         if (total > 0) step(got, total)
+                        while (standsAside() && alive()) Thread.sleep(50)
                     }
                 }
             }
