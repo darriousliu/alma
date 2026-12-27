@@ -885,6 +885,7 @@ class AppModel {
         // screen (ThreadModel.detach), never to the computer switched to.
         for (m in threadModels.values.distinct()) m.detach()
         threadModels.clear()
+        lastSideChats.clear()
         modelHolds.clear()
         warm.clear()
         bots.clear()
@@ -1896,6 +1897,33 @@ class AppModel {
         return t
     }
 
+    /** A row a side chat made with its first question. */
+    fun takeCreated(t: ChatThread) { upsert(t); listEdits++ }
+
+    /** The side chat last looked at, by what it is beside: its thread, and
+     *  its record for one whose thread is not here yet. */
+    internal val lastSideChats = HashMap<String, Pair<String, me.yetone.alma.chat.SideChat>>()
+
+    /** Where a session runs now: the computer (null: the one on screen), the
+     *  pane, and that computer's connection. */
+    class SidePane(val computer: String?, val pane: me.yetone.alma.agents.HerdrPane, val backend: Backend)
+
+    /** Where an agent session a side chat is about runs now, on whichever
+     *  computer has it: the pane it was started in, else any other one with
+     *  that session. Null once no pane has it open. */
+    internal fun sidePane(a: me.yetone.alma.chat.SideAgent): SidePane? {
+        val named = a.host.takeIf { it != me.yetone.alma.chat.SideAgent.LOCAL_HOST }
+        // A name the desktop gave another computer says nothing here: the
+        // session's id does.
+        for (computer in listOf(named, null) + peerAgents.keys.sorted()) {
+            val on = agents(computer) ?: continue
+            val panes = on.snapshot.panes.filter { it.hasChat && it.sessionID == a.session }
+            val p = panes.firstOrNull { it.id == a.pane } ?: panes.firstOrNull() ?: continue
+            return SidePane(computer, p, on.backend)
+        }
+        return null
+    }
+
     /** Chats a list just let go of, for as long as Undo is on offer. */
     val undoDelete = me.yetone.alma.threads.UndoDelete(scope) { ids ->
         val from = api
@@ -2141,6 +2169,8 @@ class AppModel {
         val api = api ?: return
         patchThread(id) { it.copy(model = model) }
         threadModels[id]?.applyModel(model)
+        // A side chat not made yet: its row takes it along.
+        if (id.startsWith("draft-")) return
         runCatching { api.updateThread(id, JsonValue.of("model" to model, "skipUpdatedAt" to true)) }
             .onFailure { Log.app.error("setThreadModel failed: ${it.message}") }
     }
@@ -2149,6 +2179,7 @@ class AppModel {
         val api = api ?: return
         patchThread(id) { it.copy(reasoningEffort = effort) }
         threadModels[id]?.applyEffort(effort)
+        if (id.startsWith("draft-")) return
         runCatching { api.updateThread(id, JsonValue.of("reasoningEffort" to effort, "skipUpdatedAt" to true)) }
             .onFailure { Log.app.error("setThreadEffort failed: ${it.message}") }
     }
@@ -2187,6 +2218,7 @@ class AppModel {
         val api = api ?: return
         patchThread(id) { it.withSpeed(speed) }
         threadModels[id]?.applySpeed(speed)
+        if (id.startsWith("draft-")) return
         runCatching { api.updateThread(id, speed.fields) }
             .onFailure { Log.app.error("setThreadSpeed failed: ${it.message}") }
     }

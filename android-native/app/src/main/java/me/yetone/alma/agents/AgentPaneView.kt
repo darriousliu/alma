@@ -152,7 +152,18 @@ import me.yetone.alma.chat.PickerSectionHeader
 import me.yetone.alma.chat.PromptInfo
 import me.yetone.alma.chat.aboveTools
 import me.yetone.alma.chat.historySwipe
+import me.yetone.alma.chat.LocalSideChatDoor
 import me.yetone.alma.chat.ReplyStrip
+import me.yetone.alma.chat.ReplyTo
+import me.yetone.alma.chat.SideAgent
+import me.yetone.alma.chat.SideChat
+import me.yetone.alma.chat.SideChatAsk
+import me.yetone.alma.chat.SideChatDoor
+import me.yetone.alma.chat.SideChatSheet
+import me.yetone.alma.chat.of
+import me.yetone.alma.chat.rememberSideChatDoor
+import me.yetone.alma.chat.sideAgent
+import me.yetone.alma.chat.takesSideChat
 import me.yetone.alma.markdown.LinkedText
 import me.yetone.alma.markdown.LocalTextMarker
 import me.yetone.alma.markdown.TextMarker
@@ -205,6 +216,8 @@ fun AgentPaneView(paneID: String) {
     var dockTab by remember { mutableStateOf(AgentDockTab.Files) }
     /** A passage picked in Files, on its way to the chat's composer. */
     var fileQuote by remember { mutableStateOf<AgentFileQuote?>(null) }
+    /** What a side chat about this session brought back, on its way there too. */
+    var sideBack by remember { mutableStateOf<AgentQuote?>(null) }
     var titleMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     // The screen's text to select from (Discord: tangcuyu): with the keyboard
@@ -278,6 +291,16 @@ fun AgentPaneView(paneID: String) {
     fun held(agents: AgentsModel): HerdrPane? = if (agents.connected && agents.live && agents.herdrOnline) null else lastPane
 
     val pane = if (agents != null) live ?: held(agents) else null
+    // A quick question beside this session (SideChatPage.kt); what it brings
+    // back is quoted in the chat's composer, as a passage of a file is.
+    val offersSide = pane?.takesSideChat == true && app.settings.shows(Feature.SideChat)
+    val sideDoor = rememberSideChatDoor { quote, question ->
+        val about = pane?.let { app.sideAgent(it, computer, shown(it)?.name ?: it.displayName) } ?: return@rememberSideChatDoor null
+        SideChatAsk.about(app, about, quote, question) { text, lastId ->
+            mode = AgentPaneMode.Chat
+            sideBack = AgentQuote(Cite(lastId ?: "", about.parent, Cite.kept(text), "", ""), text)
+        }
+    }
     // The dock on a tab, for a headless run: ALMA_DEV_DOCK=git.
     LaunchedEffect(pane != null) {
         val tab = AgentDockTab.of(me.yetone.alma.support.DevFlags.env("ALMA_DEV_DOCK")) ?: return@LaunchedEffect
@@ -365,9 +388,11 @@ fun AgentPaneView(paneID: String) {
                                 androidx.compose.runtime.CompositionLocalProvider(
                                     me.yetone.alma.markdown.LocalOpenOnComputer provides onComputer.takeIf { screen },
                                     androidx.compose.ui.platform.LocalUriHandler provides uris,
+                                    LocalSideChatDoor provides sideDoor.takeIf { offersSide },
                                 ) {
                                     AgentChatView(
                                         app, agents, pane, lead, lightbox, findRequest, fileQuote, onFileQuote = { fileQuote = it },
+                                        sideBack = sideBack, onSideBack = { sideBack = it },
                                         subagentsShown = subagentsShown,
                                         onSubagentsShown = { subagentsShown = it },
                                         openSubagentId = openSubagentId,
@@ -553,6 +578,10 @@ fun AgentPaneView(paneID: String) {
                                         add(MenuItem.Divider)
                                         addAll(prMenuItems(PRTarget(pr, pane), agents, prScope, uri) { merging = it })
                                     }
+                                    if (offersSide) {
+                                        add(MenuItem.Divider)
+                                        add(MenuItem("Side Chat", "plus.bubble", enabled = agents.connected) { sideDoor.open() })
+                                    }
                                     // To another agent or computer, with what was said so far.
                                     if (pane.opensInChat) {
                                         add(MenuItem.Divider)
@@ -622,6 +651,7 @@ fun AgentPaneView(paneID: String) {
             SimulatorLauncher(simulators)
             PRMergeDialog(agents, merging) { merging = it }
             screenText?.let { me.yetone.alma.chat.SelectTextSheet(it) { screenText = null } }
+            sideDoor.ask?.let { SideChatSheet(it) { sideDoor.ask = null } }
             if (handOff) {
                 me.yetone.alma.lead.HandOffSheet(agents.backend, "herdr:" + pane.id, onDismiss = { handOff = false }) { target ->
                     handOff = false
@@ -749,6 +779,9 @@ private fun AgentChatView(
      *  over the composer, a reference beside its files. */
     fileQuote: AgentFileQuote? = null,
     onFileQuote: (AgentFileQuote?) -> Unit = {},
+    /** What a side chat brought back (SideChatPage.kt), for the composer to quote. */
+    sideBack: AgentQuote? = null,
+    onSideBack: (AgentQuote?) -> Unit = {},
     subagentsShown: Boolean = false,
     onSubagentsShown: (Boolean) -> Unit = {},
     openSubagentId: String? = null,
@@ -964,6 +997,12 @@ private fun AgentChatView(
         quotes = HerdrQuote.add(q.agentQuote(pane.id), quotes)
         composerFocus += 1
         onFileQuote(null)
+    }
+    LaunchedEffect(sideBack) {
+        val q = sideBack ?: return@LaunchedEffect
+        quotes = HerdrQuote.add(q, quotes)
+        composerFocus += 1
+        onSideBack(null)
     }
     /** The global todo list's fold and dismiss state. Open for a headless run:
      *  ALMA_DEV_PLAN_OPEN=1. */
@@ -3922,12 +3961,32 @@ private fun AgentComposer(
     } else null
     LaunchedEffect(sessionPick) { sessionPick?.load(this) }
 
+    val sideChatDoor = LocalSideChatDoor.current
+    /** "/side": what follows is asked beside the session, with the passages
+     *  quoted here. The agent hears nothing of it. Only this name: Claude
+     *  Code and omp have a /btw of their own. */
+    fun startSideChat(question: String, door: SideChatDoor) {
+        val quoted = quotes
+        ComposerHistory.agents.add("${agents.pairingId.orEmpty()}/${pane.id}", text)
+        error = null
+        notice = null
+        onQuotes(emptyList())
+        text = ""
+        AgentComposerDrafts.save(agents.pairingId, pane.id, "", emptyList())
+        if (quoted.size > 1 && question.isNotEmpty()) door.open(question = HerdrQuote.compose(quoted.map { it.text }, question))
+        else door.open(ReplyTo.of(quoted, pane.id), question)
+    }
+
     fun submit() {
         promptOptimizer.cancel(clearUndo = true)
         // Alma's own /rewind opens its sheet; it never reaches the agent.
         if (onRewind != null && attachments.isEmpty() && HerdrRewind.isCommand(text)) {
             text = ""
             onRewind()
+            return
+        }
+        if (sideChatDoor != null && attachments.isEmpty() && editing == null) SideChat.command(text, listOf("/side"))?.let { question ->
+            startSideChat(question, sideChatDoor)
             return
         }
         // Alma's own list, not the picker on the agent's terminal.
@@ -4049,7 +4108,9 @@ private fun AgentComposer(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 last.forEach { q ->
                     key(q.id) {
-                        ReplyStrip("Replying to ${pane.agent?.let { capitalized(it) } ?: L10n.tr("the agent")}", cancel = {
+                        val from = if (q.cite.threadId.startsWith(SideAgent.PREFIX)) "Side Chat"
+                        else "Replying to ${pane.agent?.let { capitalized(it) } ?: L10n.tr("the agent")}"
+                        ReplyStrip(from, cancel = {
                             Haptics.selection()
                             onQuotes(latestQuotes.filter { it.id != q.id })
                         }) { CiteText(q.cite) }
@@ -4100,7 +4161,7 @@ private fun AgentComposer(
             }
             val all = commands ?: AgentCommand.builtIn(pane.agent)
             SlashCommandList(
-                AgentCommand.matching(last, if (onRewind != null) HerdrRewind.withCommand(all) else all),
+                AgentCommand.matching(last, HerdrRewind.withSide(if (onRewind != null) HerdrRewind.withCommand(all) else all, sideChatDoor != null)),
                 prompts = PromptInfo.matching(last, prompts.orEmpty()),
                 // It fills the field, its first {{blank}} selected; Send sends it.
                 pickPrompt = { prompt ->
@@ -4317,6 +4378,7 @@ private fun AgentComposer(
                             scheduleWords = text.trim()
                             scheduleShown = true
                         })
+                        if (sideChatDoor != null) add(MenuItem("Side Chat", "plus.bubble", enabled = !offline) { sideChatDoor.open() })
                         compact?.let { add(MenuItem("Compact context", "rectangle.compress.vertical") { it() }) }
                         if (pane.canSetPermission) {
                             add(MenuItem.Divider)

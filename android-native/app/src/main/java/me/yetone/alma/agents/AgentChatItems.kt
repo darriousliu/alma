@@ -48,10 +48,12 @@ import androidx.compose.ui.text.style.TextAlign
 import me.yetone.alma.design.*
 import me.yetone.alma.app.LocalApp
 import me.yetone.alma.chat.LiveThinking
+import me.yetone.alma.chat.LocalSideChatDoor
 import me.yetone.alma.chat.MacVoice
 import me.yetone.alma.chat.MessageContextMenu
 import me.yetone.alma.chat.MessageMenu
 import me.yetone.alma.chat.MessagePreview
+import me.yetone.alma.chat.MessageRole
 import me.yetone.alma.chat.SelectTextSheet
 import me.yetone.alma.chat.SpeechText
 import kotlinx.coroutines.launch
@@ -617,6 +619,7 @@ private fun AssistantText(text: String, id: String = "") {
                 }
             }
         },
+        onAskSide = if (id.isEmpty()) null else LocalSideChatDoor.current?.asks(id, paneID ?: "", MessageRole.Assistant),
     ) { selecting = false }
 }
 
@@ -729,6 +732,7 @@ private fun UserBubble(item: HerdrChatItem) {
                             }
                         }
                     },
+                    onAskSide = if (item.id.startsWith("sending-")) null else LocalSideChatDoor.current?.asks(item.id, paneID ?: "", MessageRole.User),
                 ) { selecting = false }
             }
             if (boardContext != null) BoardContextFold(boardContext)

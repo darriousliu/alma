@@ -2493,3 +2493,24 @@
 "Your answer" = "답변 필요";
 "Draft" = "초안";
 "New Bot or Room" = "새 봇 또는 룸";
+
+/* Side chats: a quick question beside a chat or a coding agent's session. */
+"Side Chat" = "사이드 채팅";
+"Side Chats" = "사이드 채팅";
+"Side chat: %@" = "사이드 채팅: %@";
+"New Side Chat" = "새 사이드 채팅";
+"Earlier Side Chats" = "이전 사이드 채팅";
+"Delete Side Chat" = "사이드 채팅 삭제";
+"Delete this side chat?" = "이 사이드 채팅을 삭제할까요?";
+"Bring Back" = "가져오기";
+"Can run commands" = "명령 실행 허용";
+"Ask in Side Chat" = "사이드 채팅에서 질문";
+"Ask a side question…" = "사이드 채팅에서 질문…";
+"Ask a side question with this chat's context, apart from it" = "이 채팅의 맥락으로 따로 질문해요. 원래 채팅은 그대로예요";
+"Ask follow-up questions here without interrupting the main chat" = "여기서 이어 질문해도 원래 채팅은 방해받지 않아요";
+"Ask about this session without interrupting %@" = "%@의 작업을 방해하지 않고 이 세션에 대해 질문해요";
+"Ask about this session without interrupting the agent" = "에이전트를 방해하지 않고 이 세션에 대해 질문해요";
+"Side chats cannot start side chats." = "사이드 채팅에서는 사이드 채팅을 시작할 수 없어요.";
+"Side chats start after the first message." = "첫 메시지를 보낸 뒤에 사이드 채팅을 시작할 수 있어요.";
+"The rest of this side chat couldn't be loaded." = "이 사이드 채팅의 나머지를 불러오지 못했어요.";
+"Update Alma on your computer to use side chats here." = "여기서 사이드 채팅을 쓰려면 컴퓨터의 Alma를 업데이트하세요.";
