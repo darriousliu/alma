@@ -341,6 +341,8 @@ class RelayTunnel(private val origin: URI, private val code: String) {
         @Volatile var rtcEnabled = true
         /** How long a direct link gets to answer a ping when the app comes back. */
         const val DIRECT_RESUME_PING_TIMEOUT = 1_500L
+        /** Frames this far apart are still one answer coming in ([stillBusy]). */
+        const val STILL_COMING = 1_000L
         /** A relay round trip older than this no longer speaks for the relay. */
         const val RELAY_RTT_MAX_AGE = 900_000L
         /** On the tailnet road, when to time the relay against it. */
@@ -1951,13 +1953,13 @@ class RelayTunnel(private val origin: URI, private val code: String) {
         val direct = route == TunnelRoute.Direct
         val alive = ping(ws, if (direct) DIRECT_RESUME_PING_TIMEOUT else 5_000)
         if (epoch != myEpoch) return@withContext
-        if (!alive && !isBusy(pinged)) {
+        if (!alive && !stillBusy(pinged)) {
             Log.relay.info("resume: the ${route?.name?.lowercase() ?: "?"} link did not answer in ${now() - pinged}ms")
             fail(if (direct) "Direct connection unresponsive after resume" else "Relay tunnel unresponsive after resume", LinkDropCause.ResumeCheck, "no pong in ${now() - pinged}ms after resume")
             return@withContext
         }
         // A direct link's answer already came from the Mac.
-        if (!direct && !uploading && !reachesMac(6_000)) {
+        if (!direct && !uploading && !macAnswers(6_000)) {
             if (epoch != myEpoch) return@withContext
             fail("The computer stopped answering through the relay", LinkDropCause.ResumeCheck, "the relay answered, the Mac did not in 6s after resume")
             return@withContext
@@ -2004,8 +2006,8 @@ class RelayTunnel(private val origin: URI, private val code: String) {
             is ResumeOutcome.Fresh -> {
                 // A second check (or a connect) took over: it settles this.
                 if (resumeDial !== mine) return
-                if (isBusy(pinged)) {
-                    // Frames came in, or a large body went out, after all.
+                if (stillBusy(pinged)) {
+                    // Frames are coming in, or a large body went out, after all.
                     dropResumeDial()
                     return aliveAfterResume()
                 }
@@ -2023,11 +2025,11 @@ class RelayTunnel(private val origin: URI, private val code: String) {
     private suspend fun silenceAfterResume(ws: TunnelLink, pinged: Long): String? {
         if (ws.closed) return "the socket was closed on resume"
         return coroutineScope {
-            val mac = async { uploading || reachesMac(6_000) }
-            if (!ping(ws, 5_000) && !isBusy(pinged)) {
+            val mac = async { uploading || macAnswers(6_000) }
+            if (!ping(ws, 5_000) && !stillBusy(pinged)) {
                 mac.cancel()
                 "no pong in ${now() - pinged}ms after resume"
-            } else if (mac.await() || uploading) {
+            } else if (mac.await() || uploading || stillBusy(pinged)) {
                 null
             } else {
                 "the relay answered, the Mac did not in 6s after resume"
@@ -2124,6 +2126,26 @@ class RelayTunnel(private val origin: URI, private val code: String) {
         }
     }
 
+    /** Does the Mac answer this very question? After a sleep any frame will not
+     *  do, as it does for [reachesMac]: see [stillBusy]. */
+    private suspend fun macAnswers(timeoutMs: Long): Boolean {
+        var answered = false
+        scope.launch {
+            runCatching {
+                val body = requestInternal("GET", "/api/health", emptyMap(), null).second
+                answered = true
+                body.readAll()
+            }
+        }
+        var awake = 0L
+        while (!answered && awake < timeoutMs) {
+            val t0 = now()
+            delay(100)
+            awake += awakeTime(100, now() - t0)
+        }
+        return answered
+    }
+
     private fun noteProgress() {
         lastProgress = now()
     }
@@ -2133,6 +2155,12 @@ class RelayTunnel(private val origin: URI, private val code: String) {
         val b = lastBulkSend ?: return false
         return now() - b < SEND_GRACE
     }
+
+    /** [isBusy] after a sleep. What the phone took in before it slept is read
+     *  on waking, just after the ping: that says nothing about the link now,
+     *  so frames must still be coming. */
+    private fun stillBusy(pinged: Long): Boolean =
+        uploading || (isBusy(pinged) && now() - lastProgress < STILL_COMING)
 
     /** True when the edge answers the ping in time; polled, never awaited. */
     private suspend fun ping(ws: TunnelLink, timeoutMs: Long, rtt: ((Long) -> Unit)? = null): Boolean {
