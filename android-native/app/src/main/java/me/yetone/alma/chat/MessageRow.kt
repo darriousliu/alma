@@ -2392,20 +2392,10 @@ fun ReasoningRow(parts: List<Part>, streaming: Boolean, duration: Double?) {
                     drawRect(bar, size = androidx.compose.ui.geometry.Size(2.dp.toPx(), size.height))
                 }.padding(start = 12.dp),
             ) {
-                ReasoningBody(ReasoningText.joined(parts.map { it.text }), Sys.secondaryLabel)
+                LiveThinking(ReasoningText.joined(parts.map { it.text }), streaming, IosFont.subheadline, Sys.secondaryLabel)
             }
         }
     }
-}
-
-/**
- * The model's own thinking, as it streams. Not through `T`: that looks the
- * string up in the UI-language table and caches it, so in Chinese every
- * streamed token parsed and kept one more copy of the whole growing text.
- */
-@Composable
-internal fun ReasoningBody(text: String, color: Color) {
-    androidx.compose.material3.Text(text, color = color, style = IosFont.subheadline)
 }
 
 object ReasoningText {
