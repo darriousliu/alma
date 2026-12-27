@@ -112,7 +112,7 @@ object HerdrSent {
     fun files(cmd: String): List<String> = sends(cmd).map { it.path }
 
     private val kinds = setOf("file", "document", "doc", "photo", "image", "audio", "music", "video", "widget")
-    private val ops = setOf("&&", "||", ";", "|")
+    private val ops = setOf("&&", "||", ";", "|", "&")
 
     /**
      * The files a shell command sends with `alma send file|photo …`, in
@@ -165,16 +165,23 @@ object HerdrSent {
     }
 
     /** Splits a command line as a shell would its words: quotes and
-     *  backslashes, with && || ; | and newlines words of their own. */
+     *  backslashes, with && || ; | & and newlines words of their own, and
+     *  redirections left out. */
     fun shellWords(s: String): List<String> {
         val words = ArrayList<String>()
         val b = StringBuilder()
         var inWord = false
+        // Part of the word was quoted, so its digits are no descriptor.
+        var quoted = false
+        // The next word is where a redirection goes.
+        var target = false
         fun flush() {
             if (inWord) {
-                words.add(b.toString())
+                if (!target) words.add(b.toString())
                 b.setLength(0)
                 inWord = false
+                quoted = false
+                target = false
             }
         }
         var i = 0
@@ -183,11 +190,13 @@ object HerdrSent {
             when {
                 r == '\'' -> {
                     inWord = true
+                    quoted = true
                     i++
                     while (i < s.length && s[i] != '\'') { b.append(s[i]); i++ }
                 }
                 r == '"' -> {
                     inWord = true
+                    quoted = true
                     i++
                     while (i < s.length && s[i] != '"') {
                         if (s[i] == '\\' && i + 1 < s.length && s[i + 1] in "\"\\$`") i++
@@ -199,16 +208,30 @@ object HerdrSent {
                     i++
                     if (s[i] != '\n') {
                         inWord = true
+                        quoted = true
                         b.append(s[i])
                     }
                 }
                 r == ' ' || r == '\t' -> flush()
                 r == '\n' || r == ';' -> {
                     flush()
+                    target = false
                     words.add(";")
                 }
+                r == '<' || r == '>' -> {
+                    // 2>&1, >/dev/null, &>log: the digits right before it are its own.
+                    if (inWord && !quoted && b.all { it in '0'..'9' }) {
+                        b.setLength(0)
+                        inWord = false
+                    }
+                    flush()
+                    while (i + 1 < s.length && s[i + 1] in "<>&|") i++
+                    target = true
+                }
+                r == '&' && i + 1 < s.length && s[i + 1] == '>' -> flush()
                 r == '&' || r == '|' -> {
                     flush()
+                    target = false
                     if (i + 1 < s.length && s[i + 1] == r) {
                         words.add("$r$r")
                         i++

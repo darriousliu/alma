@@ -40,6 +40,22 @@ class HerdrSentTest {
         assertEquals(listOf("/tmp/w/chart.html"), HerdrSent.files("alma send widget '/tmp/w/chart.html'"))
     }
 
+    /** Where the command's output goes is no part of the widget's title. */
+    @Test fun titleWithoutRedirections() {
+        for ((cmd, title) in listOf(
+            """alma send widget "/tmp/demo.html" "交互预览标题" 2>&1""" to "交互预览标题",
+            """alma send widget /tmp/demo.html Q3 sales >/dev/null 2>&1""" to "Q3 sales",
+            """alma send widget /tmp/demo.html Q3 sales > /tmp/out.log""" to "Q3 sales",
+            """alma send widget /tmp/demo.html Q3 sales &>>/tmp/out.log && echo ok""" to "Q3 sales",
+            """alma send widget /tmp/demo.html Q3 sales 2>&1 | tail -1""" to "Q3 sales",
+            """alma send widget /tmp/demo.html Q3 sales &""" to "Q3 sales",
+            """2>/dev/null alma send widget /tmp/demo.html Top 10 </dev/null""" to "Top 10",
+            """alma send widget /tmp/demo.html "A > B & C < D" "2">&1""" to "A > B & C < D 2",
+        )) {
+            assertEquals(cmd, listOf(HerdrSent.Sent("/tmp/demo.html", true, title)), HerdrSent.sends(cmd))
+        }
+    }
+
     @Test fun shellWords() {
         assertEquals(listOf("a", "&&", "b c", "|", "d", ";", "e", "||", "f", "&", "g"), HerdrSent.shellWords("""a&&"b c"|d;e || f & g"""))
         assertEquals(listOf("one", "two"), HerdrSent.shellWords("one \\\ntwo"))
