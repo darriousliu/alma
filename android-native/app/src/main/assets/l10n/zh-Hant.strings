@@ -1929,3 +1929,34 @@
 "Side chats start after the first message." = "傳出第一則訊息後才能開旁聊。";
 "The rest of this side chat couldn't be loaded." = "這個旁聊的其餘內容無法載入。";
 "Update Alma on your computer to use side chats here." = "更新電腦上的 Alma 後才能在這裡使用旁聊。";
+
+/* Quota left and usage. */
+"Quota Left" = "剩餘額度";
+"Usage" = "使用量";
+"7 Days" = "7 天";
+"Month" = "本月";
+"Year" = "今年";
+"Period" = "時間範圍";
+"Estimated Cost" = "估算費用";
+"Cost" = "費用";
+"Tokens" = "Token";
+"Cache Read" = "快取讀取";
+"Cache Write" = "快取寫入";
+"Messages" = "訊息數";
+"By Provider" = "按供應商統計";
+"By Model" = "按模型統計";
+"Included" = "方案內";
+"No Price" = "未定價";
+"No usage yet" = "暫無使用資料";
+"Show All %lld" = "顯示全部 %lld 個";
+"Costs are estimated from list prices. Coding agents' own sessions aren't included." = "費用按標價估算。程式設計代理程式自己的對話不計入。";
+"No subscriptions signed in on your computer" = "電腦上沒有已登入的訂閱";
+"5-hour" = "5 小時";
+"7-day" = "7 天";
+"Weekly" = "每週";
+"Monthly" = "每月";
+"Unlimited" = "不限";
+"resets %@" = "%@ 重設";
+"as of %@" = "截至 %@";
+"Running low" = "所剩不多";
+"Used up" = "已用完";

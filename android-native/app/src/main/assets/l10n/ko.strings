@@ -2514,3 +2514,34 @@
 "Side chats start after the first message." = "첫 메시지를 보낸 뒤에 사이드 채팅을 시작할 수 있어요.";
 "The rest of this side chat couldn't be loaded." = "이 사이드 채팅의 나머지를 불러오지 못했어요.";
 "Update Alma on your computer to use side chats here." = "여기서 사이드 채팅을 쓰려면 컴퓨터의 Alma를 업데이트하세요.";
+
+/* Quota left and usage. */
+"Quota Left" = "남은 할당량";
+"Usage" = "사용량";
+"7 Days" = "7일";
+"Month" = "이번 달";
+"Year" = "올해";
+"Period" = "기간";
+"Estimated Cost" = "예상 비용";
+"Cost" = "비용";
+"Tokens" = "토큰";
+"Cache Read" = "캐시 읽기";
+"Cache Write" = "캐시 쓰기";
+"Messages" = "메시지";
+"By Provider" = "제공자별";
+"By Model" = "모델별";
+"Included" = "플랜 포함";
+"No Price" = "단가 없음";
+"No usage yet" = "아직 사용량이 없어요";
+"Show All %lld" = "전체 %lld개 보기";
+"Costs are estimated from list prices. Coding agents' own sessions aren't included." = "비용은 정가 기준 추정치예요. 코딩 에이전트의 자체 세션은 포함되지 않아요.";
+"No subscriptions signed in on your computer" = "컴퓨터에 로그인된 구독이 없어요";
+"5-hour" = "5시간";
+"7-day" = "7일";
+"Weekly" = "주간";
+"Monthly" = "월간";
+"Unlimited" = "무제한";
+"resets %@" = "%@ 초기화";
+"as of %@" = "%@ 기준";
+"Running low" = "얼마 남지 않음";
+"Used up" = "모두 사용함";

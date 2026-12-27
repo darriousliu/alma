@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.yetone.alma.app.LocalApp
 import me.yetone.alma.settings.Feature
+import me.yetone.alma.settings.QuotaSheet
 import me.yetone.alma.settings.shows
 import me.yetone.alma.design.*
 import me.yetone.alma.design.Ambient
@@ -283,6 +284,8 @@ fun AgentsHomeView(
     val simulators = rememberSimulatorLaunch()
     // More → Games: the games, any time, not only while an agent works.
     var gamesShown by remember { mutableStateOf(false) }
+    // More → Quota Left: what the computer's subscriptions still have.
+    var quotaShown by remember { mutableStateOf(false) }
     /** The computer's desktop, driven from the phone. */
     var desktop by remember { mutableStateOf<ScreenLiveModel?>(null) }
     /** Over a phone's chat list: the switch back to the chats (SideSwitch.kt). */
@@ -1034,6 +1037,7 @@ fun AgentsHomeView(
             desktop = ScreenLiveModel(app, agents?.primary?.scope)
         })
         if (app.settings.shows(Feature.Simulator)) add(MenuItem("Simulators", "iphone") { simulators.pickerShown = true })
+        if (app.settings.shows(Feature.Quota)) add(MenuItem("Quota Left", "gauge.with.dots.needle.33percent") { quotaShown = true })
         // Every game in one place: the working bar's hint offers them
         // only while an agent works.
         add(
@@ -2019,6 +2023,7 @@ fun AgentsHomeView(
     }
     SimulatorLauncher(simulators, devHook = workspaceID == null)
     if (gamesShown) BubbleWrapSheet { gamesShown = false }
+    if (quotaShown) QuotaSheet(app, agents?.primary?.scope) { quotaShown = false }
     desktop?.let { d -> me.yetone.alma.artifacts.ComputerSheet(d, null) { desktop = null } }
 }
 
