@@ -108,6 +108,58 @@ class ListShapeTest {
         assertEquals(listOf("c"), ids(ListShape.of(live(threads), pick(query = "project 2")).filtered))
     }
 
+    // Worked out ahead of the frame that needs it (postmortem/673).
+
+    private fun shown(l: ListShape.Live, p: ListShape.Pick) = ListShapes().also { it.show(ListShape.of(l, p)) }
+    private fun never(): ListShape.Live = throw AssertionError("worked out in the frame")
+
+    @Test fun aLayoutUnderAFingerIsThereForItsTap() {
+        val l = live(listOf(chat("a", project = "w1"), chat("b", status = "done")))
+        val s = shown(l, pick())
+        s.ready(ThreadsLayout.Projects)
+        val p = pick(layout = ThreadsLayout.Projects)
+        val made = s.start(p, ::never)
+        assertEquals(p, made.pick)
+        assertEquals(ListShape.of(l, p).groups.map { it.id to ids(it.threads) }, made.groups.map { it.id to ids(it.threads) })
+        s.show(made)
+        // The finger went elsewhere, or something else changed with it: in place.
+        s.ready(ThreadsLayout.Gtd)
+        var asked = 0
+        assertEquals(1, s.start(pick(layout = ThreadsLayout.Gtd, edits = 1)) { asked++; l }.pick.edits)
+        assertEquals(1, asked)
+    }
+
+    @Test fun aLayoutMadeReadyFromAnOlderListIsNotUsed() {
+        val s = shown(live(listOf(chat("a"))), pick())
+        s.ready(ThreadsLayout.Gtd)
+        val newer = live(listOf(chat("a"), chat("b")))
+        s.show(ListShape.of(newer, pick()))
+        assertEquals(listOf("a", "b"), ids(s.start(pick(layout = ThreadsLayout.Gtd)) { newer }.filtered))
+    }
+
+    @Test fun wordsTypedKeepTheRowsUntilTheirOwnAreFound() {
+        val l = live(listOf(chat("a"), chat("b")))
+        val s = shown(l, pick())
+        val was = s.last!!
+        assertTrue(was === s.start(pick(query = "a"), ::never))
+        // Taken away again: the other way round.
+        s.show(ListShape.of(l, pick(query = "a")))
+        assertEquals("a", s.start(pick(), ::never).pick.query)
+        // A chat deleted while words are there leaves in that frame.
+        assertEquals(1, s.start(pick(query = "a", edits = 1)) { l }.pick.edits)
+        // Another computer's chats are never shown for this one.
+        assertEquals("else", s.start(pick(query = "b").copy(pairingId = "else")) { l }.pick.pairingId)
+    }
+
+    @Test fun aPageOpensWithTheListItWasLeftWithButNoSearch() {
+        val l = live(listOf(chat("a")))
+        val s = shown(l, pick())
+        val was = s.last!!
+        assertTrue(was === s.open().start(pick(), ::never))
+        s.show(ListShape.of(l, pick(query = "zzz")))
+        assertEquals(listOf("a"), ids(s.open().start(pick()) { l }.filtered))
+    }
+
     @Test fun projectsAndStatusesAreThoseOfTheGroupingItself() {
         val threads = (0 until 60).map { i ->
             chat("t$i", project = if (i % 4 == 0) null else "w${i % 5}", status = listOf(null, "todo", "archived", "done")[i % 4], favorite = i % 9 == 0,

@@ -212,6 +212,7 @@ private fun SettingsRoot(
     }
 
     Box(Modifier.fillMaxSize().background(Theme.Surface.grouped)) {
+        Staged {
         Column(
             Modifier.fillMaxSize().glassSource().verticalScroll(rememberScrollState())
                 .padding(top = SettingsGrid.sheetTop + SettingsGrid.navBarH + SettingsGrid.rootTop).iosBottomSafeArea(),
@@ -534,6 +535,7 @@ private fun SettingsRoot(
                     Disclosure()
                 }
             }
+        }
         }
         NavBar(
             title = { NavTitle("Settings") },

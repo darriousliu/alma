@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.expandVertically
@@ -503,6 +504,9 @@ fun ThreadsView(app: AppModel) {
     // change ran the whole page again, under an open chat too
     // (postmortem/414).
     val pace = remember { ListPace() }
+    val turn = remember { ListTurn() }
+    val view = androidx.compose.ui.platform.LocalView.current
+    turn.Steps()
     SideEffect { pace.cover(listCovered || (!wide && phoneSide == SidebarSide.Herdr && !draggingSide)) }
     val shape = rememberListShape(
         app,
@@ -848,10 +852,11 @@ fun ThreadsView(app: AppModel) {
                 if (new != layout) {
                     Haptics.selection()
                     places.switch(layout, new, listState, above = if (wide) 0 else 1)
+                    turn.begin(view.display?.refreshRate ?: 60f)
                     layout = new
                     Defaults.set("threads.layout", new.key)
                 }
-            }, Modifier.padding(horizontal = ChatHome.margin, vertical = 4.dp)) {
+            }, { next -> scope.launch(Dispatchers.Default) { ListShapes.of(app).ready(next) } }, Modifier.padding(horizontal = ChatHome.margin, vertical = 4.dp)) {
                 if (layout != ThreadsLayout.Recents && shape.hasChats) ArrangeMenu()
             }
             if (layout == ThreadsLayout.Projects && spacesNow.isNotEmpty() && !searching && shape.hasChats) {
@@ -1004,7 +1009,7 @@ fun ThreadsView(app: AppModel) {
                             onDispose { pace.hand.list = null }
                         }
                         LazyColumn(
-                            Modifier.fillMaxSize().watchHand(pace.hand).glassSource().testTag("threadsList"),
+                            Modifier.fillMaxSize().watchHand(pace.hand).glassSource().testTag("threadsList").arrivesFromStart(turn),
                             state = listState,
                             contentPadding = PaddingValues(bottom = 24.dp + 60.dp + iosBottomInset),
                         ) {

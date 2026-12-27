@@ -10,6 +10,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +28,7 @@ import me.yetone.alma.chat.Workspace
 import me.yetone.alma.design.ListHand
 import me.yetone.alma.networking.ProjectThreadSort
 import java.time.Instant
+import java.util.WeakHashMap
 import kotlin.coroutines.CoroutineContext
 
 @Immutable
@@ -248,23 +250,88 @@ internal class ListPace(private val now: () -> Long = SystemClock::uptimeMillis)
     }
 }
 
+/**
+ * The list the page shows, and the one a finger is about to ask for. Working
+ * one out walks every chat, which with thousands of them is a good part of a
+ * frame, so as little as possible of it is done while a frame waits:
+ *
+ *  - another layout ([ThreadsLayout]) is worked out while the finger is
+ *    still on its title ([ready]);
+ *  - a search is worked out beside the keyboard: the letters show at once,
+ *    the rows they find a moment later;
+ *  - a page opened again starts from the list it was left with.
+ *
+ * Any other choice is worked out in place, so the page never shows a frame
+ * of the old one: a chat swiped away would snap back.
+ */
+internal class ListShapes {
+    /** What the page shows, or showed last. */
+    var last: ListShape? = null; private set
+    @Volatile private var ahead: ListShape? = null
+
+    fun show(shape: ListShape) { last = shape }
+
+    /** A page begins with these: what a search had found is not its list. */
+    fun open(): ListShapes {
+        if (last?.pick?.query?.isNotBlank() == true) last = null
+        ahead = null
+        return this
+    }
+
+    /** The list of [layout], with all else as it is now. */
+    fun ready(layout: ThreadsLayout) {
+        val from = last ?: return
+        val pick = from.pick.copy(layout = layout)
+        if (layout == from.pick.layout || ahead?.let { it.live === from.live && it.pick == pick } == true) return
+        ahead = ListShape.of(from.live, pick)
+    }
+
+    /** What to begin with for [pick]: its list, or the last one while words
+     *  typed since are looked for. [live] tells what the computer has sent. */
+    fun start(pick: ListShape.Pick, live: () -> ListShape.Live): ListShape {
+        val was = last
+        val made = ahead
+        ahead = null
+        return when {
+            was == null -> ListShape.of(live(), pick)
+            was.pick == pick -> was
+            // Same computer, other words: [ListPace.follow] brings them.
+            was.pick.query != pick.query && was.pick.pairingId == pick.pairingId -> was
+            made != null && made.live === was.live && made.pick == pick -> made
+            else -> ListShape.of(live(), pick)
+        }
+    }
+
+    companion object {
+        private val kept = WeakHashMap<AppModel, ListShapes>()
+
+        /** Kept with the app, so the page finds them when it opens again. */
+        fun of(app: AppModel): ListShapes = synchronized(kept) { kept.getOrPut(app) { ListShapes() } }
+    }
+}
+
 @Composable
 internal fun rememberListShape(app: AppModel, pick: ListShape.Pick, pace: ListPace): ListShape {
-    // A choice made here is worked out in place, so the page never shows a
-    // frame of the old one: a chat swiped away would snap back.
+    val shapes = remember(app) { ListShapes.of(app).open() }
+    // Opened again after something came in: shown as it was left for the
+    // frame it opens in, and brought up to date before it has slid in.
+    val behind = remember(app) { Snapshot.withoutReadObservation { shapes.last?.takeIf { it.live != ListShape.live(app) } } }
     val shape = remember(app, pick) {
-        mutableStateOf(Snapshot.withoutReadObservation { ListShape.of(ListShape.live(app), pick) })
+        mutableStateOf(Snapshot.withoutReadObservation { shapes.start(pick) { ListShape.live(app) } })
     }
+    val now = shape.value
+    SideEffect { shapes.show(now) }
     LaunchedEffect(pace) { pace.hand.watch() }
     LaunchedEffect(shape, pace) {
         pace.follow(
             live = { ListShape.live(app) },
-            shown = { shape.value.live },
-            urgent = { old, new -> old.loaded != new.loaded || old.threads.isEmpty() != new.threads.isEmpty() },
+            // None of this choice yet: what is shown is for other words.
+            shown = { shape.value.takeIf { it.pick == pick }?.live },
+            urgent = { old, new -> old == null || new == null || shape.value === behind || old.loaded != new.loaded || old.threads.isEmpty() != new.threads.isEmpty() },
             on = Dispatchers.Default,
-            work = { ListShape.of(it, pick) },
+            work = { ListShape.of(it!!, pick) },
             show = { shape.value = it },
         )
     }
-    return shape.value
+    return now
 }

@@ -232,16 +232,16 @@ private val titleSizes = listOf(15f to 18.dp, 15f * 0.86f to 16.dp, 15f * 0.72f 
  *  so a switch moves nothing: only the ink changes. A step under the chats'
  *  own 16.5, as on iOS. */
 @Composable
-internal fun LayoutTitles(selection: ThreadsLayout, pick: (ThreadsLayout) -> Unit, modifier: Modifier = Modifier, trailing: @Composable () -> Unit) {
+internal fun LayoutTitles(selection: ThreadsLayout, pick: (ThreadsLayout) -> Unit, ready: (ThreadsLayout) -> Unit, modifier: Modifier = Modifier, trailing: @Composable () -> Unit) {
     Row(modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // A narrow column beside a page, or large text: smaller, whole.
         SubcomposeLayout(Modifier.weight(1f)) { c ->
             val free = Constraints(maxHeight = c.maxHeight)
             var i = 0
-            var row = subcompose(0) { Titles(selection, titleSizes[0].first, titleSizes[0].second, pick) }.first().measure(free)
+            var row = subcompose(0) { Titles(selection, titleSizes[0].first, titleSizes[0].second, pick, ready) }.first().measure(free)
             while (row.width > c.maxWidth && ++i < titleSizes.size) {
                 val (size, gap) = titleSizes[i]
-                row = subcompose(i) { Titles(selection, size, gap, pick) }.first().measure(free)
+                row = subcompose(i) { Titles(selection, size, gap, pick, ready) }.first().measure(free)
             }
             layout(c.maxWidth, row.height) { row.place(0, 0) }
         }
@@ -252,14 +252,14 @@ internal fun LayoutTitles(selection: ThreadsLayout, pick: (ThreadsLayout) -> Uni
 }
 
 @Composable
-private fun Titles(selection: ThreadsLayout, size: Float, gap: Dp, pick: (ThreadsLayout) -> Unit) {
+private fun Titles(selection: ThreadsLayout, size: Float, gap: Dp, pick: (ThreadsLayout) -> Unit, ready: (ThreadsLayout) -> Unit) {
     // Each title's tap area reaches to the middle of the gap beside it.
     Row(Modifier.layoutBeyond(gap / 2)) {
         for (l in ThreadsLayout.entries) {
             val on = l == selection
             val ink by animateColorAsState(if (on) Theme.Text.primary else Theme.Text.unpicked, tween(150), label = "title")
             Box(
-                Modifier.selectable(on, remember { MutableInteractionSource() }, indication = null, role = Role.Tab) {
+                Modifier.beforeTap { if (!on) ready(l) }.selectable(on, remember { MutableInteractionSource() }, indication = null, role = Role.Tab) {
                     if (!on) { Haptics.selection(); pick(l) }
                 }.testTag("threadsLayout.${l.key}").padding(horizontal = gap / 2, vertical = 6.dp),
             ) {
