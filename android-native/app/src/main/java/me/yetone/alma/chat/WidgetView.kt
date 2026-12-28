@@ -1435,7 +1435,7 @@ internal fun ShareActionChip(
 }
 
 @Composable
-private fun WidgetFrame(
+internal fun WidgetFrame(
     key: String,
     document: String,
     backend: Backend?,
