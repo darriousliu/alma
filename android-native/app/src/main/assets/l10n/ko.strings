@@ -1067,6 +1067,9 @@
 "Back to List" = "목록으로 되돌리기";
 "Moved to Later · %@" = "나중으로 옮김 · %@";
 "Marked as handled" = "처리 완료로 표시했어요";
+"herdr.done.section" = "완료";
+"Marked as Done" = "완료로 표시했어요";
+"This chat isn't finished yet" = "아직 끝나지 않은 대화예요";
 "In 1 Hour" = "1시간 후";
 "This Evening · %@" = "오늘 저녁 · %@";
 "Tomorrow Morning · %@" = "내일 아침 · %@";

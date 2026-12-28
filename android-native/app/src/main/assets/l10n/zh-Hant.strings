@@ -546,7 +546,7 @@
 "Session" = "工作階段";
 "Session Title" = "工作階段標題";
 "Settings" = "設定";
-"Settled" = "已完成";
+"Settled" = "已處理";
 "Shake" = "搖動";
 "Share" = "分享";
 "Share file" = "分享檔案";
@@ -1063,6 +1063,8 @@
 "Run every tool without asking from now on" = "以後所有工具都直接執行，不再詢問";
 "Back to List" = "移回列表";
 "Moved to Later · %@" = "已移到稍後 · %@";
+"Marked as Done" = "已標記為完成";
+"This chat isn't finished yet" = "這個對話還沒結束";
 "Marked as handled" = "已標記為已處理";
 "In 1 Hour" = "1 小時後";
 "This Evening · %@" = "今晚 · %@";
