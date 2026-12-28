@@ -330,9 +330,9 @@ class WidgetCardShareTest {
             load(File("src/main/assets/l10n/ko.android.strings").readText())
         }
 
-        assertEquals("已分享网页", zhHans.lookup("Shared Web Pages"))
-        assertEquals("已分享網頁", zhHant.lookup("Shared Web Pages"))
-        assertEquals("공유된 웹 페이지", ko.lookup("Shared Web Pages"))
+        assertEquals("已分享网页", zhHans.lookup("Shared web pages"))
+        assertEquals("已分享網頁", zhHant.lookup("Shared web pages"))
+        assertEquals("공유된 웹 페이지", ko.lookup("Shared web pages"))
 
         assertEquals("12 次浏览", zhHans.lookup("12 views"))
         assertEquals("12 次瀏覽", zhHant.lookup("12 views"))
@@ -342,9 +342,9 @@ class WidgetCardShareTest {
         assertEquals("7 天后过期", zhHans.lookup("Expires in 7 days"))
         assertEquals("7일 후 만료", ko.lookup("Expires in 7 days"))
 
-        assertEquals("访问密码保护", zhHans.lookup("Passcode Protection"))
-        assertEquals("存取密碼保護", zhHant.lookup("Passcode Protection"))
-        assertEquals("암호 보호", ko.lookup("Passcode Protection"))
+        assertEquals("访问密码保护", zhHans.lookup("Passcode protection"))
+        assertEquals("存取密碼保護", zhHant.lookup("Passcode protection"))
+        assertEquals("암호 보호", ko.lookup("Passcode protection"))
 
         assertEquals("停止分享“Revenue”？", zhHans.lookup("Stop sharing “Revenue”?"))
         assertEquals("停止分享「Revenue」？", zhHant.lookup("Stop sharing “Revenue”?"))

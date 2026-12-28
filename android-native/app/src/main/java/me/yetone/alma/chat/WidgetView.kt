@@ -689,7 +689,7 @@ fun WidgetView(
     val version = part?.widgetVersion ?: 0
     val seamless = part?.widgetSeamless == true
     val title = remember(titleOverride, part) {
-        (titleOverride ?: part?.widgetTitle ?: "").trim().ifEmpty { "Interactive Card" }
+        (titleOverride ?: part?.widgetTitle ?: "").trim().ifEmpty { "Interactive card" }
     }
     val subtitle = remember(descriptionOverride, part) {
         (descriptionOverride ?: part?.widgetDescription ?: "").trim()
@@ -991,7 +991,6 @@ fun WidgetView(
             hasUpdate = hasUpdate,
             isBusy = isBusy,
             error = CardShareStore.errorFor(storeComputer, sourceKey),
-            dark = dark,
             backend = backend,
             computer = storeComputer,
             onCopy = { url ->
@@ -1038,20 +1037,20 @@ fun WidgetView(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WidgetShareManageDialog(
+internal fun WidgetShareManageDialog(
     title: String,
     sourceKey: String,
     share: CardShareInfo?,
     hasUpdate: Boolean,
     isBusy: Boolean,
     error: String?,
-    dark: Boolean,
     backend: Backend?,
     computer: String?,
     onCopy: (String) -> Unit,
     onSystemShare: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
-    onRepublish: () -> Unit,
+    /** Null where the card itself is not at hand (Settings). */
+    onRepublish: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -1069,8 +1068,6 @@ private fun WidgetShareManageDialog(
         }
     }
 
-    val amber = if (dark) Color(0xFFF59E0B) else Color(0xFFD97706)
-    val green = Color(0xFF10B981)
 
     Dialog(onDismissRequest = onDismiss) {
         FullRateWindow()
@@ -1110,53 +1107,13 @@ private fun WidgetShareManageDialog(
 
             if (share != null) {
                 val expiry = remember(share.expiresAt) { formatShareExpiry(share.expiresAt) }
-                // Metadata strip: views, lock status, expiry
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ShareMetaBadge(
-                        icon = "eye",
-                        text = formatViewCount(share.viewCount),
-                        tint = Theme.Text.secondary,
-                        bg = Theme.Surface.code,
-                    )
-                    if (share.isPasscodeProtected) {
-                        ShareMetaBadge(
-                            icon = "lock.fill",
-                            text = "Locked",
-                            tint = green,
-                            bg = green.copy(alpha = 0.14f),
-                        )
-                    }
-                    ShareMetaBadge(
-                        icon = "clock",
-                        text = expiry.text,
-                        tint = if (expiry.expired) Theme.Text.destructive else Theme.Text.secondary,
-                        bg = if (expiry.expired) Theme.Text.destructive.copy(alpha = 0.12f) else Theme.Surface.code,
-                    )
-                }
-
-                if (hasUpdate) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(amber.copy(alpha = 0.12f))
-                            .border(1.dp, amber.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Sym("arrow.clockwise", 13.dp, amber)
-                        T(
-                            "Local changes not yet published",
-                            IosFont.footnote,
-                            amber,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+                val about = listOfNotNull(
+                    formatViewCount(share.viewCount),
+                    expiry.text,
+                    if (share.isPasscodeProtected) "Passcode" else null,
+                    if (hasUpdate) "Update available" else null,
+                )
+                T(about.joinToString(" · ") { L10n.tr(it) }, IosFont.footnote, Theme.Text.secondary)
 
                 // URL box (tapping copies)
                 Box(
@@ -1193,13 +1150,14 @@ private fun WidgetShareManageDialog(
                     ShareActionChip("globe", "Open") {
                         onOpenUrl(share.shareUrl)
                     }
-                    ShareActionChip(
-                        icon = "arrow.clockwise",
-                        label = "Update",
-                        highlight = if (hasUpdate) amber else null,
-                        enabled = !isBusy && backend != null,
-                    ) {
-                        onRepublish()
+                    if (onRepublish != null) {
+                        ShareActionChip(
+                            icon = "arrow.clockwise",
+                            label = "Update",
+                            enabled = !isBusy && backend != null,
+                        ) {
+                            onRepublish()
+                        }
                     }
                 }
 
@@ -1225,24 +1183,7 @@ private fun WidgetShareManageDialog(
 
                 // Passcode protection controls
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Sym("lock.fill", 13.dp, if (share.isPasscodeProtected) green else Theme.Text.secondary)
-                            T("Passcode Protection", IosFont.footnote.copy(fontWeight = FontWeight.SemiBold), Theme.Text.primary)
-                        }
-                        T(
-                            if (share.isPasscodeProtected) "Locked" else "Unlisted",
-                            IosFont.caption2.copy(fontWeight = FontWeight.Medium),
-                            if (share.isPasscodeProtected) green else Theme.Text.secondary,
-                        )
-                    }
+                    T("Passcode protection", IosFont.footnote.copy(fontWeight = FontWeight.Medium), Theme.Text.primary)
 
                     fun submitPasscode() {
                         val b = backend ?: return
@@ -1313,14 +1254,14 @@ private fun WidgetShareManageDialog(
                         val canSet = passcodeDraft.trim().isNotEmpty() && !isBusy && backend != null
                         ShareActionChip(
                             icon = "lock.fill",
-                            label = if (share.isPasscodeProtected) "Change Passcode" else "Set Passcode",
+                            label = if (share.isPasscodeProtected) "Change passcode" else "Set passcode",
                             enabled = canSet,
                         ) { submitPasscode() }
 
                         if (share.isPasscodeProtected) {
                             ShareActionChip(
                                 icon = "lock",
-                                label = "Remove Passcode",
+                                label = "Remove passcode",
                                 destructive = true,
                                 enabled = !isBusy && backend != null,
                             ) {
@@ -1346,7 +1287,7 @@ private fun WidgetShareManageDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ShareActionChip("trash", "Stop Sharing", destructive = true, enabled = !isBusy && backend != null) {
+                    ShareActionChip("trash", "Stop sharing", destructive = true, enabled = !isBusy && backend != null) {
                         val b = backend ?: return@ShareActionChip
                         scope.launch {
                             val ok = CardShareStore.unshare(b, sourceKey, share.slug, computer)
@@ -1378,52 +1319,24 @@ private fun WidgetShareManageDialog(
 }
 
 @Composable
-internal fun ShareMetaBadge(icon: String, text: String, tint: Color, bg: Color) {
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(bg)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Sym(icon, 11.dp, tint)
-        T(text, IosFont.caption2.copy(fontWeight = FontWeight.Medium), tint, maxLines = 1)
-    }
-}
-
-@Composable
 internal fun ShareActionChip(
     icon: String?,
     label: String,
     destructive: Boolean = false,
-    highlight: Color? = null,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val fg = when {
         !enabled -> Theme.Text.tertiary
         destructive -> Theme.Text.destructive
-        highlight != null -> highlight
         else -> Theme.Text.primary
     }
-    val borderColor = when {
-        !enabled -> Theme.Surface.separator.copy(alpha = 0.6f)
-        destructive -> Theme.Text.destructive.copy(alpha = 0.35f)
-        highlight != null -> highlight.copy(alpha = 0.45f)
-        else -> Theme.Surface.separator
-    }
-    val bgColor = when {
-        !enabled -> Color.Transparent
-        highlight != null -> highlight.copy(alpha = 0.12f)
-        else -> Color.Transparent
-    }
+    val border = if (enabled) Theme.Surface.separator else Theme.Surface.separator.copy(alpha = 0.6f)
     val shape = RoundedCornerShape(8.dp)
     Row(
         Modifier
             .clip(shape)
-            .background(bgColor)
-            .border(1.dp, borderColor, shape)
+            .border(1.dp, border, shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

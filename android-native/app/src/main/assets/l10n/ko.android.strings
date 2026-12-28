@@ -2,7 +2,6 @@
    an interpolated value. The rest comes from iOS (ko.strings). */
 
 "Language" = "언어";
-"Alma shows one device at a time. Notifications arrive from all of them; tapping one opens its device." = "Alma는 한 번에 기기 하나를 표시해요. 알림은 모든 기기에서 오고, 알림을 탭하면 해당 기기가 열려요.";
 "Download %@" = "%@ 다운로드";
 "Turn on in Android Settings" = "Android 설정에서 켜기";
 "Up to date" = "최신 버전";
@@ -57,7 +56,7 @@
 "Last hour" = "최근 1시간";
 "Last 6 hours" = "최근 6시간";
 "Last 24 hours" = "최근 24시간";
-"Custom Range…" = "사용자 지정 범위…";
+"Custom range…" = "사용자 지정 범위…";
 "From" = "시작";
 "To" = "종료";
 "No Boards" = "보드 없음";
@@ -115,7 +114,6 @@
 "That computer isn't answering." = "그 컴퓨터가 응답하지 않아요.";
 "Text Size · %lld pt" = "텍스트 크기 · %lld pt";
 "Try again" = "다시 시도";
-"Frequency" = "빈도";
 "Every %lld min" = "%lld분마다";
 "The phone's speech service can't use the microphone." = "휴대폰의 음성 서비스가 마이크를 사용할 수 없어요.";
 "The phone's speech service can't use the microphone. SenseVoice is downloading for Alma's engine." = "휴대폰의 음성 서비스가 마이크를 사용할 수 없어요. Alma 엔진용 SenseVoice를 다운로드하고 있어요.";
@@ -199,12 +197,10 @@
 "Start one below." = "아래에서 시작하세요.";
 
 /* Interactive cards & Shared Web Pages */
-"Interactive Card" = "인터랙티브 카드";
+"Interactive card" = "인터랙티브 카드";
 "Shared" = "공유됨";
-"Shared Web Pages" = "공유된 웹 페이지";
-"Shared Pages" = "공유된 페이지";
+"Shared web pages" = "공유된 웹 페이지";
 "No shared web pages yet" = "공유된 웹 페이지가 아직 없어요";
-"Share any interactive card from a chat to publish it as a web page." = "채팅의 인터랙티브 카드를 공유하면 웹 페이지로 게시돼요.";
 "Open card full screen" = "카드 전체 화면으로 열기";
 "Manage shared link" = "공유 링크 관리";
 "Share as web page" = "웹 페이지로 공유";
@@ -219,28 +215,21 @@
 "Expires %@" = "%@ 만료";
 "7d" = "7일";
 "30d" = "30일";
-"Local changes not yet published" = "로컬 변경 사항이 아직 게시되지 않았어요";
 "Update available" = "업데이트 가능";
-"Passcode Protection" = "암호 보호";
-"Unlisted" = "미등록";
+"Passcode protection" = "암호 보호";
 "Enter passcode" = "암호 입력";
 "New passcode" = "새 암호 입력";
 "Show" = "보기";
-"Set Passcode" = "암호 설정";
-"Change Passcode" = "암호 변경";
-"Remove Passcode" = "암호 제거";
-"Stop Sharing" = "공유 중지";
+"Set passcode" = "암호 설정";
+"Change passcode" = "암호 변경";
+"Remove passcode" = "암호 제거";
+"Stop sharing" = "공유 중지";
 "Stop sharing “%@”?" = "“%@” 공유를 중지할까요?";
-"The public link will stop working immediately." = "공개 링크가 즉시 작동하지 않게 돼요.";
-"Share Server" = "공유 서버";
+"Share server" = "공유 서버";
 "Server URL" = "서버 URL";
-"API Token" = "API 토큰";
-"API Token (optional)" = "API 토큰 (선택)";
-"Replace API Token (optional)" = "API 토큰 교체 (선택)";
-"Configured" = "설정됨";
-"Clear Token" = "토큰 지우기";
-"Reset to Default" = "기본값으로 재설정";
-"Defaults to https://share.alma.now. Set a custom URL and optional API token for a self-hosted share server." = "기본값은 https://share.alma.now입니다. 자체 호스팅 공유 서버를 사용하려면 사용자 지정 URL과 선택적 API 토큰을 입력하세요.";
+"API token" = "API 토큰";
+"API token (optional)" = "API 토큰 (선택)";
+"Reset to default" = "기본값으로 재설정";
 "Share failed" = "공유에 실패했어요";
 "Share failed (%lld)" = "공유에 실패했어요 (%lld)";
 "Failed to update expiry" = "만료 기간을 변경하지 못했어요";
