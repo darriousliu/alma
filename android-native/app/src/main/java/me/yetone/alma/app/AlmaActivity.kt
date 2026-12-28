@@ -27,6 +27,8 @@ import me.yetone.alma.design.LocalDark
 import me.yetone.alma.design.LocalReduceMotion
 import me.yetone.alma.design.ProvideGlass
 import me.yetone.alma.design.Theme
+import me.yetone.alma.design.ambientKeyboardOf
+import me.yetone.alma.design.ambientTouched
 import me.yetone.alma.pairing.PairingLink
 import me.yetone.alma.support.Defaults
 import me.yetone.alma.support.DevFlags
@@ -58,7 +60,13 @@ class AlmaActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) me.yetone.alma.support.HighRefresh.focusLost(this)
+        if (hasFocus) ambientTouched() else me.yetone.alma.support.HighRefresh.focusLost(this)
+    }
+
+    // Any use of the phone has the small marks at full pace again.
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        ambientTouched()
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,6 +78,7 @@ class AlmaActivity : ComponentActivity() {
         AgentsOngoing.watch(app, this)
         OrientationLock.attach(this)
         me.yetone.alma.support.HighRefresh.attach(this)
+        ambientKeyboardOf(window.decorView)
         val firstCreate = !processCreated
         processCreated = true
         val fromHistory = ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
@@ -187,6 +196,7 @@ class AlmaActivity : ComponentActivity() {
      *  screen took the key first: a terminal or a computer's screen keeps
      *  its own Ctrl keys. */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        ambientTouched()
         // A game controller plays the computer's keys (the full screen's
         // Games: Controller) before anything else can take its buttons.
         if (me.yetone.alma.artifacts.ScreenGameController.onKey(event)) return true
@@ -198,8 +208,10 @@ class AlmaActivity : ComponentActivity() {
     }
 
     /** A controller's stick and hat, for the full screen's Games. */
-    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean =
-        me.yetone.alma.artifacts.ScreenGameController.onMotion(event) || super.dispatchGenericMotionEvent(event)
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        ambientTouched()
+        return me.yetone.alma.artifacts.ScreenGameController.onMotion(event) || super.dispatchGenericMotionEvent(event)
+    }
 
     /** Meta+/ lists them, as holding ⌘ does on an iPad. */
     override fun onProvideKeyboardShortcuts(data: MutableList<android.view.KeyboardShortcutGroup>, menu: android.view.Menu?, deviceId: Int) {

@@ -2929,9 +2929,10 @@ fun Modifier.shimmer(active: Boolean, rest: Float = 1f): Modifier = composed {
     // a tool does redrew the window twice as often. Read only where it is
     // drawn, so a step redraws the row, never recomposes it.
     val phaseState = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val shown = me.yetone.alma.design.rememberOnScreen()
     androidx.compose.runtime.LaunchedEffect(Unit) {
         var start = -1L
-        me.yetone.alma.design.ambientFrames(me.yetone.alma.design.Ambient.Move) { t ->
+        me.yetone.alma.design.ambientFrames(shown, me.yetone.alma.design.Ambient.Move) { t ->
             if (start < 0) start = t
             phaseState.floatValue = ((t - start) / 1_000_000L % period).toFloat() / period
         }

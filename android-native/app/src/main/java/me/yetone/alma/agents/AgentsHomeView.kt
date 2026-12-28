@@ -3036,13 +3036,14 @@ fun AgentWorkingIndicator(size: androidx.compose.ui.unit.Dp = 14.dp, time: Doubl
     // Visual effects off (or Remove animations): one still frame, the band
     // on the middle diagonal.
     val plain = me.yetone.alma.design.plainEffects
+    val shown = me.yetone.alma.design.rememberOnScreen()
     val clock by produceState(0.0, time, plain) {
         if (time != null || plain) return@produceState
         // Frame times share one monotonic origin, so every indicator is at
         // the same phase; on the ambient beat they are drawn on the same
         // frames too. Each on a 25 fps clock of its own, eight rows that
         // began apart kept the window drawing at close to the screen's rate.
-        ambientFrames(Ambient.Fade) { value = it / 1e9 }
+        ambientFrames(shown, Ambient.Fade) { value = it / 1e9 }
     }
     val ink = Theme.Text.secondary
     androidx.compose.foundation.Canvas(Modifier.size(size).semantics { contentDescription = "Working" }) {

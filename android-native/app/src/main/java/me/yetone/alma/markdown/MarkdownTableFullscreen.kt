@@ -547,6 +547,7 @@ fun MarkdownTableFullscreenHost() {
                 LocalOpenOnComputer provides item.openOnComputer,
                 LocalUriHandler provides (item.links ?: LocalUriHandler.current),
             ) {
+                me.yetone.alma.design.HidesWhatItCovers()
                 MarkdownTableFullscreenView(item) {
                     Haptics.selection()
                     MarkdownTablePresenter.dismiss()

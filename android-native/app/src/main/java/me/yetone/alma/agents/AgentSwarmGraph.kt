@@ -217,9 +217,10 @@ fun AgentSwarmGraph(model: AgentSwarmModel, snap: SwarmSnap, modifier: Modifier 
     // A frame only while something moves (iOS: `animating`): it ran every
     // frame for as long as the panel was open, a still swarm included.
     val animating = model.replayFrom > 0 || (!reduce && (model.arrived.values.any { now - it < 1_000 } || snap.members.any { it.state == "working" }))
+    val shown = me.yetone.alma.design.rememberOnScreen()
     LaunchedEffect(animating) {
         now = System.currentTimeMillis()
-        if (animating) ambientFrames(Ambient.Move) { now = System.currentTimeMillis() }
+        if (animating) ambientFrames(shown, Ambient.Move) { now = System.currentTimeMillis() }
     }
     val replayLen = (snap.posts.size + 4) * SWARM_REPLAY_STEP
     val replaying = model.replayFrom > 0 && now - model.replayFrom < replayLen
