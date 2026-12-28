@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -33,6 +35,8 @@ import kotlinx.coroutines.runBlocking
 import me.yetone.alma.agents.AgentComposerDrafts
 import me.yetone.alma.agents.AgentPaneView
 import me.yetone.alma.agents.AgentsModel
+import me.yetone.alma.agents.HerdrPane
+import me.yetone.alma.agents.LocalHerdrComputer
 import me.yetone.alma.app.AlmaActivity
 import me.yetone.alma.app.AppModel
 import me.yetone.alma.app.LocalApp
@@ -43,7 +47,11 @@ import me.yetone.alma.networking.BackendSocket
 import me.yetone.alma.networking.HttpResponse
 import me.yetone.alma.networking.ThreadEvent
 import me.yetone.alma.networking.ThreadSocket
+import me.yetone.alma.pairing.Pairing
+import me.yetone.alma.pairing.PairingLink
+import me.yetone.alma.relay.RelayResponseHead
 import me.yetone.alma.relay.SocketMessage
+import me.yetone.alma.relay.TunnelBody
 import me.yetone.alma.support.JsonValue
 import me.yetone.alma.support.L10n
 import org.junit.After
@@ -62,12 +70,15 @@ import org.junit.runner.RunWith
 class SideChatFlowTest {
     @get:Rule val rule = createEmptyComposeRule()
 
-    /** A computer with a chat of two messages, and Claude done in a pane. */
-    private class Computer(val knowsSideChats: Boolean = true) : Backend {
+    /** A computer with a chat of two messages, and Claude done in a pane;
+     *  [machine]: the pane is on one Herdr alone is connected to. */
+    private class Computer(val knowsSideChats: Boolean = true, val model: String = "here", val machine: String? = null) : Backend {
         class Asked(val method: String, val path: String, val body: JsonValue?)
 
         val asked = CopyOnWriteArrayList<Asked>()
         val frames = CopyOnWriteArrayList<JsonValue>()
+        /** What was listened to on it. */
+        val sockets = CopyOnWriteArrayList<String>()
         /** The side chats made, by id: their rows. */
         val made = LinkedHashMap<String, JsonValue>()
         var refusesChanges = false
@@ -128,19 +139,34 @@ class SideChatFlowTest {
                         JsonValue.of("id" to "c2", "kind" to "assistant", "text" to "Done. The archive goes to the build folder now."),
                     )),
                 )))
+                // Taken: one refused comes back into the next test's field.
+                plain == "/api/herdr/rpc" && said?.get("method")?.string == "agent.prompt" -> json(obj("""{"result":{}}"""))
                 plain == "/api/herdr/info" -> json(obj("""{"online":true}"""))
+                plain == "/api/settings" -> json(obj("""{"chat":{"defaultModel":"p:$model"}}"""))
+                plain == "/api/models" -> json(obj("""{"data":[{"id":"$model","providerId":"p","providerName":"P","name":"$model"}]}"""))
                 else -> none
             }
         }
 
-        override suspend fun stream(method: String, path: String, headers: Map<String, String>, body: ByteArray?) = throw IllegalStateException("offline")
+        /** The files read from it. */
+        val read = CopyOnWriteArrayList<String>()
+
+        override suspend fun stream(method: String, path: String, headers: Map<String, String>, body: ByteArray?): Pair<RelayResponseHead, TunnelBody> {
+            read += path
+            val chunks = Channel<ByteArray>(1)
+            chunks.trySend("# The archive\n\nFrom the disk of $model.\n".toByteArray())
+            chunks.close()
+            return RelayResponseHead(200, emptyMap()) to TunnelBody(chunks) {}
+        }
 
         override suspend fun socket(path: String): BackendSocket {
+            sockets += path
             val herdr = path.startsWith("/ws/herdr?")
+            val on = machine?.let { ""","machine":"$it"""" }.orEmpty()
             val ch = Channel<SocketMessage>(Channel.UNLIMITED)
             if (herdr) ch.trySend(SocketMessage.Text(
                 """{"type":"snapshot","seq":1,"snapshot":{"version":"0.9.0",
-                    "workspaces":[{"workspace_id":"w1","label":"alma","tab_count":1}],
+                    "workspaces":[{"workspace_id":"w1","label":"alma","tab_count":1$on}],
                     "tabs":[{"tab_id":"t3","workspace_id":"w1","number":1,"label":"Archive","agent_status":"done"}],
                     "panes":[{"pane_id":"p3","tab_id":"t3","workspace_id":"w1","agent":"claude","agent_status":"done","cwd":"/work/alma",
                               "turn_title":"Fix the archive","agent_session":{"agent":"claude","kind":"id","value":"s-p3"}}]}}""",
@@ -162,7 +188,7 @@ class SideChatFlowTest {
 
     private val ins = InstrumentationRegistry.getInstrumentation()
     private var live: ThreadSocket? = null
-    private var agents: AgentsModel? = null
+    private val agents = mutableListOf<AgentsModel>()
 
     private lateinit var language: String
 
@@ -173,7 +199,8 @@ class SideChatFlowTest {
 
     @After fun close() {
         runBlocking { live?.stop() }
-        agents?.stop()
+        main { AppModel.ASIDE_RESTS_MS = 30_000L }
+        agents.forEach { it.stop() }
         main { L10n.set(language) }
         AgentComposerDrafts.save(null, "p3", "", emptyList())
     }
@@ -202,7 +229,24 @@ class SideChatFlowTest {
     private fun written() = field().fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
     private fun send(words: String) {
         field().performTextInput(words)
-        rule.onAllNodes(hasContentDescription("Send")).onLast().performClick()
+        tapSend()
+    }
+
+    /** Once it stands still: it rides up with the keyboard the words brought,
+     *  and a tap at where it was a frame ago lands on the chat, which puts
+     *  the keyboard away again. */
+    private fun tapSend() {
+        val button = rule.onAllNodes(hasContentDescription("Send")).onLast()
+        var at = button.fetchSemanticsNode().boundsInWindow
+        var still = 0
+        val end = System.currentTimeMillis() + 5_000
+        while (still < 4 && System.currentTimeMillis() < end) {
+            Thread.sleep(60)
+            val now = button.fetchSemanticsNode().boundsInWindow
+            still = if (now == at) still + 1 else 0
+            at = now
+        }
+        button.performClick()
     }
 
     /** The computer's answer to the turn under way in [model]. */
@@ -216,6 +260,17 @@ class SideChatFlowTest {
         model.handle(ThreadEvent.local("thread_generating", JsonValue.parse("""{"isGenerating":false}""")!!))
     }
 
+    /** Taps [word] where it is drawn. */
+    private fun tapWord(word: String) {
+        val node = rule.onAllNodes(hasText(word, substring = true), useUnmergedTree = true).onLast()
+        val laid = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        val lay = node.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!
+        main { lay(laid) }
+        val text = laid.single().layoutInput.text.text
+        val at = laid.single().getBoundingBox(text.indexOf(word) + word.length / 2).center
+        node.performTouchInput { click(at) }
+    }
+
     private var dark by mutableStateOf(false)
     private fun tagged(tag: String) = rule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
 
@@ -225,7 +280,8 @@ class SideChatFlowTest {
                 a.setContent { CompositionLocalProvider(LocalApp provides app, LocalDark provides dark) { ProvideGlass(content = content) } }
             }
             rule.waitUntil("the page", 20_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
-            then()
+            // What was on screen says more than the line that gave up.
+            try { then() } catch (e: Throwable) { runCatching { shot("failed") }; throw e }
         }
     }
 
@@ -312,7 +368,7 @@ class SideChatFlowTest {
         val app = appOn(computer)
         val chat = main { app.threadModel("main") }
         until("the chat is read") { main { chat.loaded } }
-        val side = main { SideChatAsk.beside(app, chat, question = "Why?").also { it.begin(app, it.first) } }.first
+        val side = main { SideChatAsk.beside(app, chat, question = "Why?").also { it.begin(it.first!!) } }.first!!.model
         until("the question went out") { computer.turns().isNotEmpty() }
         computer.refusesChanges = true
         runBlocking(Dispatchers.Main) { side.allowCommands(true) }
@@ -320,12 +376,28 @@ class SideChatFlowTest {
         assertEquals("The database is locked", main { side.lastError })
     }
 
-    private fun session(app: AppModel, computer: Computer): SideAgent {
-        val a = main { AgentsModel(computer, CoroutineScope(SupervisorJob() + Dispatchers.Main)).also { app.useAgentsForTesting(it); it.start() } }
-        agents = a
+    private fun started(computer: Computer, use: (AgentsModel) -> Unit): HerdrPane {
+        val a = main { AgentsModel(computer, CoroutineScope(SupervisorJob() + Dispatchers.Main)).also { use(it); it.start() } }
+        agents += a
         until("herdr answered") { main { a.snapshot.panes.isNotEmpty() } }
-        return main { app.sideAgent(a.snapshot.panes.single(), null, "Fix the archive") }!!
+        return main { a.snapshot.panes.single() }
     }
+
+    private fun session(app: AppModel, computer: Computer): SideAgent {
+        val pane = started(computer) { app.useAgentsForTesting(it) }
+        return main { app.sideAgent(pane, null, "Fix the archive") }!!
+    }
+
+    /** [computer] as another paired one, "Studio", and the pane there. */
+    private fun peer(app: AppModel, computer: Computer): HerdrPane = started(computer) {
+        val link = PairingLink(java.net.URI("https://peer.local"), e2e = false, code = "")
+        app.devUsePeer(Pairing("mac2", link, Instant.now(), "Studio"), it)
+    }
+
+    private fun ask(app: AppModel, pane: HerdrPane, computer: String?, question: String? = null) =
+        main { app.sideAsk(pane, computer, "Fix the archive", question = question) { _, _ -> } }!!
+
+    private fun settled(ask: SideChatAsk) = runBlocking(Dispatchers.Main) { ask.settle() }!!
 
     @Test fun aboutAnAgent() {
         val computer = Computer()
@@ -338,7 +410,7 @@ class SideChatFlowTest {
             awaitShown("Ask about this session without interrupting the agent")
             shotInChinese("side-agent-command-zh")
             field().performTextReplacement("/side What did it change?")
-            rule.onAllNodes(hasContentDescription("Send")).onLast().performClick()
+            tapSend()
             rule.waitUntil("the side chat", 10_000) { tagged("sideChatPage") }
             until("the question went out") { computer.turns().isNotEmpty() }
             val made = computer.asked("POST", "/api/threads").single().body!!
@@ -361,7 +433,7 @@ class SideChatFlowTest {
             Thread.sleep(600)
             shot("side-agent-back")
             field().performTextInput("Keep that")
-            rule.onAllNodes(hasContentDescription("Send")).onLast().performClick()
+            tapSend()
             until("it goes to the agent with the next message") { computer.prompts().isNotEmpty() }
             val told = computer.prompts().single()
             assertTrue(told, told.contains("Only the archive script: it writes to the build folder now."))
@@ -375,10 +447,158 @@ class SideChatFlowTest {
         val computer = Computer(knowsSideChats = false)
         val app = appOn(computer)
         val about = session(app, computer)
-        val side = main { SideChatAsk.about(app, about, question = "What did it change?") { _, _ -> }.also { it.begin(app, it.first) } }.first
+        assertEquals("agent:local:s-p3", about.parent)
+        val pane = main { app.agents(null)!!.snapshot.panes.single() }
+        val ask = ask(app, pane, null, "What did it change?")
+        val side = main { ask.also { it.begin(it.first!!) } }.first!!.model
         until("the chat it made is gone again") { computer.asked("DELETE", "/api/threads/side-2").isNotEmpty() }
         until("it is said") { main { side.lastError } == "Update Alma on your computer to use side chats here." }
         assertTrue(computer.turns().isEmpty())
+    }
+
+    // MARK: an agent on another computer
+
+    /** Its session and folder are there, so the side chat is too: made, asked
+     *  and answered by that computer's Alma, as its own desktop does. */
+    @Test fun aboutAnAgentOnAnotherComputer() {
+        val here = Computer()
+        val there = Computer(model = "there")
+        val app = appOn(here)
+        val pane = peer(app, there)
+        val ask = ask(app, pane, "mac2", "What did it change?")
+        assertNull("not known yet where it runs", ask.first)
+        val shown = settled(ask)
+        val far = shown.home.app
+        assertTrue(far !== app && far.root === app)
+        assertEquals("those from before are still listed", listOf("agent:local:s-p3", "agent:mac2:s-p3"), ask.homes.map { it.parent })
+        assertTrue(ask.homes[1].app === app)
+        main { ask.begin(shown) }
+        until("the question went out") { there.turns().isNotEmpty() }
+
+        val about = SideAgent.from(there.asked("POST", "/api/threads").single().body!!["sideChat"])!!
+        assertEquals("local", about.host)
+        assertFalse(about.away)
+        val turn = there.turns().single()
+        assertEquals("it reads that computer's files", true, turn["readOnly"]?.bool)
+        assertEquals(listOf("Read", "Grep", "Glob"), turn["tools"]?.array?.map { it.string })
+        assertEquals("# The session so far", turn["ephemeralContext"]?.string)
+        assertEquals("p:there", main { far.selectedModel })
+        assertTrue(there.asked.any { it.path == "/api/herdr/chat/context?pane=p3&files=1" })
+        assertTrue(here.made.isEmpty())
+        assertTrue(here.turns().isEmpty())
+        assertTrue(here.asked.none { it.path.startsWith("/api/herdr/chat/context") })
+
+        // The computer on screen is as it was.
+        assertNull(main { app.selectedModel })
+        assertNull(main { app.openThreadModel("side-2") })
+        assertTrue(main { app.threads.isEmpty() })
+
+        // It opens again at once, and it is the same one.
+        main { ask.remember(shown) }
+        assertTrue(ask(app, pane, "mac2").first!!.model === shown.model)
+    }
+
+    /** Its Alma is older than side chats: as it was, from the computer on
+     *  screen, with the session's words and no tools. */
+    @Test fun thatComputersAlmaIsTooOld() {
+        val here = Computer()
+        val there = Computer(knowsSideChats = false)
+        val app = appOn(here)
+        val ask = ask(app, peer(app, there), "mac2", "What did it change?")
+        val shown = settled(ask)
+        assertTrue(shown.home.app === app)
+        assertEquals(listOf("agent:mac2:s-p3"), ask.homes.map { it.parent })
+        main { ask.begin(shown) }
+        until("the question went out") { here.turns().isNotEmpty() }
+        assertEquals(true, here.turns().single()["noTools"]?.bool)
+        assertEquals("# The session so far", here.turns().single()["ephemeralContext"]?.string)
+        assertTrue(there.made.isEmpty())
+        assertTrue(there.turns().isEmpty())
+    }
+
+    /** A machine Herdr alone is connected to has no Alma: as it was, and
+     *  nothing is asked first. */
+    @Test fun aMachineWithoutAlma() {
+        val here = Computer()
+        val there = Computer(machine = "build-box")
+        val app = appOn(here)
+        val first = ask(app, peer(app, there), "mac2").first!!
+        assertTrue(first.home.app === app)
+        assertEquals(true, first.home.agent?.away)
+        assertTrue(there.asked.none { it.path.startsWith("/api/side-chats") })
+    }
+
+    /** Commands there are asked about there, and only then does the phone
+     *  say it can answer; closed, it stops listening until the next one. */
+    @Test fun itListensOnlyWhileOneIsOpen() {
+        val here = Computer()
+        val there = Computer()
+        val app = appOn(here)
+        val ask = ask(app, peer(app, there), "mac2")
+        val shown = settled(ask)
+        val far = shown.home.app
+        main { far.holdThreadModel(shown.model) }
+        fun listened() = there.sockets.filter { !it.startsWith("/ws/herdr") }
+        until("it listens") { listened().any { it.startsWith("/ws/threads") } }
+        assertTrue(listened().toString(), listened().all { it.startsWith("/ws/threads") })
+        runBlocking(Dispatchers.Main) { shown.model.send("What did it change?", emptyList()) }
+        until("the question went out") { there.turns().isNotEmpty() }
+        runBlocking(Dispatchers.Main) { shown.model.allowCommands(true) }
+        until("it answers for commands") { listened().any { it.contains("approval") } }
+        assertTrue(here.sockets.none { it.contains("approval") })
+
+        main { AppModel.ASIDE_RESTS_MS = 50L }
+        val mine = main { shown.model.messages.last { it.role == MessageRole.User }.id }
+        answer(shown.model, "a1", "The build folder.", asked = mine, asks = "What did it change?")
+        main { far.dropThreadModel(shown.model) }
+        until("it stopped") { main { !far.isListening } }
+        assertTrue(main { app.aside("mac2") } === far)
+        assertTrue(main { far.isListening })
+    }
+
+    /** The page: asked in the session there, answered there, and brought
+     *  back to it. */
+    @Test fun besideAnAgentOnAnotherComputer() {
+        val here = Computer()
+        val there = Computer(model = "there")
+        val app = appOn(here)
+        val pane = peer(app, there)
+        page(app, { CompositionLocalProvider(LocalHerdrComputer provides "mac2") { AgentPaneView(pane.id) }; FileViewerHost() }) {
+            awaitShown("The archive goes to the build folder now.")
+            until("it was asked ahead") { main { app.runsSideChats("mac2") } == true }
+            field().performTextReplacement("/side What did it change?")
+            tapSend()
+            rule.waitUntil("the side chat", 10_000) { tagged("sideChatPage") }
+            until("the question went out there") { there.turns().isNotEmpty() }
+            assertTrue(here.turns().isEmpty())
+            val far = main { app.aside("mac2") }!!
+            val side = main { far.openThreadModel("side-2") }!!
+            assertTrue("it is the chat on screen", main { app.visibleThread } === side)
+            answer(side, "a1", "On Studio: only the archive script, it writes to `build/` now. All of it: [archive.md](/work/alma/archive.md)", asked = main { side.messages.last { it.role == MessageRole.User }.id }, asks = "What did it change?")
+            rule.waitUntil("Bring Back", 10_000) { shown("Bring Back") }
+            // The one kept on the computer on screen is in the list too.
+            Thread.sleep(1_200)
+            shot("side-far")
+            shotInChinese("side-far-zh")
+            // The file it names is on that computer, and opened from there.
+            tapWord("archive.md")
+            until("the file was read there") { there.read.isNotEmpty() }
+            assertTrue(there.read.toString(), there.read.single().contains("archive.md"))
+            assertTrue(here.read.isEmpty())
+            awaitShown("From the disk of there.")
+            shot("side-far-file")
+            main { FileViewer.close() }
+            rule.onNode(hasTestTag("sideChatBringBack")).performClick()
+            rule.waitUntil("the page is gone", 10_000) { !tagged("sideChatPage") }
+            awaitShown("From a side chat about this session:")
+            Thread.sleep(600)
+            shot("side-far-back")
+            field().performTextInput("Keep that")
+            tapSend()
+            until("it goes to the agent there with the next message") { there.prompts().isNotEmpty() }
+            assertTrue(there.prompts().single().contains("On Studio: only the archive script"))
+            assertTrue(here.prompts().isEmpty())
+        }
     }
 
     private fun shell(command: String): String =

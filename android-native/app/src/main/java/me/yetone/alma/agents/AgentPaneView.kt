@@ -156,13 +156,12 @@ import me.yetone.alma.chat.LocalSideChatDoor
 import me.yetone.alma.chat.ReplyStrip
 import me.yetone.alma.chat.ReplyTo
 import me.yetone.alma.chat.SideAgent
+import me.yetone.alma.chat.sideAsk
 import me.yetone.alma.chat.SideChat
-import me.yetone.alma.chat.SideChatAsk
 import me.yetone.alma.chat.SideChatDoor
 import me.yetone.alma.chat.SideChatSheet
 import me.yetone.alma.chat.of
 import me.yetone.alma.chat.rememberSideChatDoor
-import me.yetone.alma.chat.sideAgent
 import me.yetone.alma.chat.takesSideChat
 import me.yetone.alma.markdown.LinkedText
 import me.yetone.alma.markdown.LocalTextMarker
@@ -295,11 +294,15 @@ fun AgentPaneView(paneID: String) {
     // back is quoted in the chat's composer, as a passage of a file is.
     val offersSide = pane?.takesSideChat == true && app.settings.shows(Feature.SideChat)
     val sideDoor = rememberSideChatDoor { quote, question ->
-        val about = pane?.let { app.sideAgent(it, computer, shown(it)?.name ?: it.displayName) } ?: return@rememberSideChatDoor null
-        SideChatAsk.about(app, about, quote, question) { text, lastId ->
+        val p = pane ?: return@rememberSideChatDoor null
+        app.sideAsk(p, computer, shown(p)?.name ?: p.displayName, quote, question) { text, lastId ->
             mode = AgentPaneMode.Chat
-            sideBack = AgentQuote(Cite(lastId ?: "", about.parent, Cite.kept(text), "", ""), text)
+            sideBack = AgentQuote(Cite(lastId ?: "", SideAgent.PREFIX + p.id, Cite.kept(text), "", ""), text)
         }
+    }
+    // Asked ahead, so the side chat opens at once.
+    if (computer != null) LaunchedEffect(computer, agents?.connected, offersSide) {
+        if (agents?.connected == true && offersSide) app.askRunsSideChats(computer)
     }
     // The dock on a tab, for a headless run: ALMA_DEV_DOCK=git.
     LaunchedEffect(pane != null) {

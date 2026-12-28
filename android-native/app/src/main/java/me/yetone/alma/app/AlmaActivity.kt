@@ -164,38 +164,7 @@ class AlmaActivity : ComponentActivity() {
                 }
             }
             val fold = me.yetone.alma.support.rememberFold(this)
-            // A tapped link never takes the app down (support/SafeUriHandler.kt).
-            // A chat's link tapped in a message opens over the page it was
-            // tapped on, so Back returns there; sent out as an intent it came
-            // back as a chat to land on, the only page over the list, and
-            // Back went to the list (Discord: Been).
-            val uris = remember {
-                me.yetone.alma.support.SafeUriHandler(this, fileLink = { link ->
-                    me.yetone.alma.chat.FileViewer.linkPath(link)?.let { me.yetone.alma.chat.FileViewer.openLink(this, app, it); true } ?: false
-                }) { link ->
-                    // A reply's compose link: its chat, the words in its composer.
-                    me.yetone.alma.support.ComposeLink.parse(link)?.let {
-                        me.yetone.alma.support.Haptics.impact(me.yetone.alma.support.Haptics.Impact.Light)
-                        app.composeLink = it
-                        return@SafeUriHandler true
-                    }
-                    // A light tap as the chat comes in, so the jump is felt (Discord: Been).
-                    me.yetone.alma.support.threadLinkId(link)?.let {
-                        me.yetone.alma.support.Haptics.impact(me.yetone.alma.support.Haptics.Impact.Light)
-                        app.open(it, push = true)
-                        true
-                    } ?: run {
-                        // A web page opens in the app (a Custom Tab), over
-                        // the chat it was tapped in; the browser is one tap
-                        // further, in the tab's menu (Discord: EC).
-                        val scheme = runCatching { android.net.Uri.parse(link).scheme?.lowercase() }.getOrNull()
-                        if (scheme == "http" || scheme == "https") {
-                            me.yetone.alma.markdown.InAppBrowser.open(this, link)
-                            true
-                        } else false
-                    }
-                }
-            }
+            val uris = remember { appLinks(this, app) }
             CompositionLocalProvider(
                 LocalDark provides dark, LocalReduceMotion provides reduce, me.yetone.alma.support.LocalFold provides fold,
                 androidx.compose.ui.platform.LocalUriHandler provides uris,

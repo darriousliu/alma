@@ -97,7 +97,13 @@ class ThreadModel private constructor(
         }
     /** What this chat is beside, for a side chat (SideChat.kt): its turns are
      *  limited by it wherever the chat is open. */
-    var side by mutableStateOf<SideChat?>(null); private set
+    var side: SideChat?
+        get() = sideState
+        private set(v) {
+            sideState = v
+            if (app.isAside && v?.canRun == true) app.listenForAsks()
+        }
+    private var sideState by mutableStateOf<SideChat?>(null)
     /** The "Can run commands" switch on its way to the computer. */
     private var sideFlip: SideRecord? = null
     /** When the computer last took one: a fetch asked for before is older. */

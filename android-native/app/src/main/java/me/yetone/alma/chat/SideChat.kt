@@ -229,6 +229,9 @@ suspend fun AlmaApi.sideChats(parent: String): List<SideChatRow>? {
     return check(r).json?.array?.mapNotNull(SideChatRow::from) ?: emptyList()
 }
 
+/** Whether this computer's Alma runs side chats. */
+suspend fun AlmaApi.keepsSideChats(): Boolean = sideChats("agent:local:") != null
+
 /** A side chat beside thread [id]: a branch of it up to [messageId]. */
 suspend fun AlmaApi.branchSideChat(id: String, messageId: String, title: String, run: Boolean): ChatThread {
     val r = check(

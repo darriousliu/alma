@@ -28,6 +28,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -51,6 +52,7 @@ import me.yetone.alma.agents.agentName
 import me.yetone.alma.agents.bottomInset
 import me.yetone.alma.app.AppModel
 import me.yetone.alma.app.LocalApp
+import me.yetone.alma.app.appLinks
 import me.yetone.alma.artifacts.WorkspaceSheet
 import me.yetone.alma.artifacts.artifactWorkspace
 import me.yetone.alma.design.*
@@ -68,52 +70,101 @@ import java.util.UUID
 import kotlin.math.max
 import kotlin.math.round
 
-/** A side chat asked for: beside what, and what it opens with. */
-class SideChatAsk private constructor(
+/** Where side chats beside something are kept: the app they run in, and what
+ *  they are about as its computer knows it. */
+class SideChatHome(
+    val app: AppModel,
     /** The thread's id, or the agent session's key (SideAgent.parent). */
     val parent: String,
-    val agent: SideAgent?,
+    val agent: SideAgent? = null,
+)
+
+/** A side chat on its page. */
+class SideChatShown(val home: SideChatHome, val model: ThreadModel)
+
+/** A side chat asked for: beside what, and what it opens with. */
+class SideChatAsk internal constructor(
+    homes: List<SideChatHome>,
     /** The chat it is beside; null for an agent's. */
-    val beside: ThreadModel?,
-    /** The one that opens: the last one open here, or a blank one. */
-    val first: ThreadModel,
-    private var question: String?,
-    private var quote: ReplyTo?,
+    val beside: ThreadModel? = null,
+    /** Where an agent's side chats are, when that is still to be asked. */
+    private var find: (suspend () -> List<SideChatHome>)? = null,
+    private var quote: ReplyTo? = null,
+    question: String? = null,
     /** Puts what was said where it goes: its words, and the last message's id. */
-    val bring: (text: String, lastId: String?) -> Unit,
+    val bring: (text: String, lastId: String?) -> Unit = { _, _ -> },
 ) {
+    /** New ones are made in the first. One about an agent on another
+     *  computer runs in that computer's Alma; those from before it could
+     *  stay on the computer on screen, the second. */
+    var homes = homes; private set
+
+    /** Asked as the page opens, once. */
+    private var question: String? = question?.ifEmpty { null }
+
+    /** The one that opens: the last one open here, or a blank one. Null
+     *  until the agent's computer has said whether it runs side chats. */
+    var first: SideChatShown? = if (find == null) opening() else null
+        private set
+
+    /** The one that opens, once it is known where. */
+    suspend fun settle(): SideChatShown? {
+        find?.let {
+            val found = it()
+            if (find != null) {
+                find = null
+                if (found.isNotEmpty()) homes = found
+                first = opening()
+            }
+        }
+        return first
+    }
+
+    private fun opening(): SideChatShown {
+        val asks = question != null
+        val home = (if (asks) null else homes.firstOrNull { it.app.lastSideChats.containsKey(it.parent) }) ?: homes.first()
+        return SideChatShown(home, home.app.sideChat(home.parent, home.agent, beside, blank = asks, asks = asks))
+    }
+
+    /** A blank one, where new ones go. */
+    fun blank(): SideChatShown {
+        val home = homes.first()
+        return SideChatShown(home, home.app.sideChat(home.parent, home.agent, beside, blank = true))
+    }
+
+    /** The one to open here next time. */
+    fun remember(shown: SideChatShown) {
+        val side = shown.model.side ?: return
+        forget()
+        shown.home.app.lastSideChats[shown.home.parent] = shown.model.threadId to side
+    }
+
+    fun forget() {
+        for (home in homes) home.app.lastSideChats.remove(home.parent)
+    }
+
     /** What it opens with goes in once, however often the page appears. */
-    fun begin(app: AppModel, model: ThreadModel) {
-        if (model !== first) return
+    fun begin(shown: SideChatShown) {
+        val model = shown.model
+        if (model !== first?.model) return
         val reply = quote
         quote = null
         val words = question
         if (words != null) {
             question = null
-            app.scope.launch { model.send(words, emptyList(), replyTo = reply) }
+            val app = shown.home.app
+            app.scope.launch {
+                app.asideReady()
+                model.send(words, emptyList(), replyTo = reply)
+            }
         } else if (reply != null) {
             model.beginQuote(reply)
         }
     }
 
     companion object {
-        fun beside(app: AppModel, main: ThreadModel, quote: ReplyTo? = null, question: String? = null): SideChatAsk {
-            val words = question?.ifEmpty { null }
-            return SideChatAsk(
-                main.threadId, null, main,
-                app.sideChat(main.threadId, null, main, blank = words != null, asks = words != null),
-                words, quote,
-            ) { _, _ -> }
-        }
-
-        fun about(app: AppModel, agent: SideAgent, quote: ReplyTo? = null, question: String? = null, bring: (String, String?) -> Unit): SideChatAsk {
-            val words = question?.ifEmpty { null }
-            return SideChatAsk(
-                agent.parent, agent, null,
-                app.sideChat(agent.parent, agent, null, blank = words != null, asks = words != null),
-                words, quote, bring,
-            )
-        }
+        fun beside(app: AppModel, main: ThreadModel, quote: ReplyTo? = null, question: String? = null) =
+            SideChatAsk(listOf(SideChatHome(app, main.threadId)), beside = main, quote = quote, question = question)
     }
 }
 
@@ -200,34 +251,72 @@ internal fun AppModel.sideAgent(pane: HerdrPane, computer: String?, title: Strin
     )
 }
 
+/** A side chat about that session, wherever they are kept; null when it has
+ *  none to read. An agent on another paired computer has them in that
+ *  computer's Alma. One whose Alma is older has them here, and so has a
+ *  machine Herdr alone is connected to, which has no Alma. */
+internal fun AppModel.sideAsk(
+    pane: HerdrPane, computer: String?, title: String, quote: ReplyTo? = null, question: String? = null, bring: (String, String?) -> Unit,
+): SideChatAsk? {
+    val agent = sideAgent(pane, computer, title) ?: return null
+    val here = SideChatHome(this, agent.parent, agent)
+    val machine = agents(computer)?.snapshot?.workspace(pane.workspaceID)?.machine
+    if (computer == null || !machine.isNullOrEmpty()) return SideChatAsk(listOf(here), quote = quote, question = question, bring = bring)
+    val homes = homes@{
+        val there = (if (runsSideChats(computer) == true) aside(computer) else null) ?: return@homes listOf(here)
+        val own = there.sideAgent(pane, null, title) ?: return@homes listOf(here)
+        listOf(SideChatHome(there, own.parent, own), here)
+    }
+    if (runsSideChats(computer) != null) return SideChatAsk(homes(), quote = quote, question = question, bring = bring)
+    return SideChatAsk(
+        listOf(here),
+        find = {
+            settleRunsSideChats(computer)
+            homes()
+        },
+        quote = quote, question = question, bring = bring,
+    )
+}
+
 /** It has a session a side chat can be about. */
 val HerdrPane.takesSideChat: Boolean get() = hasChat && !sessionID.isNullOrEmpty() && !cwd.isNullOrEmpty()
+
+/** One of the side chats there are, and where it is. */
+class SideChatListed(val home: SideChatHome, val row: SideChatRow)
 
 /** The sheet: one side chat at a time, the others in its menu. */
 @Composable
 fun SideChatSheet(ask: SideChatAsk, onDismiss: () -> Unit) {
-    val app = LocalApp.current ?: return
-    var model by remember(ask) { mutableStateOf(ask.first) }
+    var shown by remember(ask) { mutableStateOf(ask.first) }
     // The side chats there are beside this, the latest first.
-    var others by remember(ask) { mutableStateOf<List<SideChatRow>>(emptyList()) }
+    var others by remember(ask) { mutableStateOf<List<SideChatListed>>(emptyList()) }
     val behind = remember(ask) { PageBehind() }
-    LaunchedEffect(ask, model.threadId, app.connectionGeneration) {
-        val api = app.api ?: return@LaunchedEffect
-        try {
-            api.sideChats(ask.parent)?.let { others = it }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            // The page works without the list; the next connection asks again.
+    LaunchedEffect(ask) { if (shown == null) shown = ask.settle() }
+    LaunchedEffect(ask, shown?.model?.threadId, ask.homes.map { it.app.connectionGeneration }) {
+        if (shown == null) return@LaunchedEffect
+        val found = mutableListOf<SideChatListed>()
+        for (home in ask.homes) {
+            val rows = try {
+                home.app.api?.sideChats(home.parent)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // The page works without the list; the next connection asks again.
+                null
+            }
+            // One that can't say keeps what it said.
+            found += rows?.map { SideChatListed(home, it) } ?: others.filter { it.home.app === home.app }
         }
+        others = found.sortedByDescending { it.row.updatedAt }
     }
-    val turn = { row: SideChatRow? ->
+    val turn = { to: SideChatListed? ->
         Haptics.selection()
-        model = if (row != null) app.sideChat(row.id, row.side) else app.sideChat(ask.parent, ask.agent, ask.beside, blank = true)
+        shown = if (to != null) SideChatShown(to.home, to.home.app.sideChat(to.row.id, to.row.side)) else ask.blank()
     }
-    // Its thread is on the computer in use, whichever one the agent is on.
-    val computer = LocalHerdrComputer.current.takeIf { ask.agent == null }
-    val openOnComputer = LocalOpenOnComputer.current.takeIf { ask.agent?.away != true }
+    // An agent's side chat is on the computer its app is of, whichever one
+    // the agent is on.
+    val computer = LocalHerdrComputer.current.takeIf { ask.beside != null }
+    val openOnComputer = LocalOpenOnComputer.current.takeIf { shown?.home?.agent?.away != true }
     IosSheet(onDismiss = onDismiss, background = Theme.Personal.page, grabber = false, page = true) {
         CompositionLocalProvider(
             LocalPersonalChat provides false,
@@ -237,19 +326,34 @@ fun SideChatSheet(ask: SideChatAsk, onDismiss: () -> Unit) {
             LocalArrival provides remember { Arrival { 1f } },
         ) {
             Box(Modifier.fillMaxWidth().fillMaxHeight(0.94f)) {
-                key(model) {
-                    SideChatPage(
-                        app, ask, model, others.filter { it.id != model.threadId }, behind, turn,
-                        deleted = { id ->
-                            others = others.filter { it.id != id }
-                            app.lastSideChats.remove(ask.parent)
-                            turn(null)
-                        },
-                        done = onDismiss,
-                    )
+                val at = shown
+                if (at == null) SideChatAsking(onDismiss) else key(at.model) {
+                    val app = at.home.app
+                    val context = LocalContext.current
+                    val links = remember(app) { if (app.isAside) appLinks(context, app) else null }
+                    CompositionLocalProvider(LocalApp provides app, LocalUriHandler provides (links ?: LocalUriHandler.current)) {
+                        SideChatPage(
+                            ask, at, others.filter { it.row.id != at.model.threadId }, behind, turn,
+                            deleted = { id ->
+                                others = others.filter { it.row.id != id }
+                                ask.forget()
+                                turn(null)
+                            },
+                            done = onDismiss,
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/** The agent's computer has not said yet whether it runs side chats. */
+@Composable
+private fun SideChatAsking(done: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Theme.Personal.page).testTag("sideChatAsking")) {
+        NavBar(title = { NavTitle(L10n.tr("Side Chat")) }, inSheet = true, trailing = { NavTextButton("Done", onClick = done) })
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner() }
     }
 }
 
@@ -262,15 +366,16 @@ private class PageBehind {
 /** One side chat: what was said in it, and the composer. */
 @Composable
 private fun SideChatPage(
-    app: AppModel,
     ask: SideChatAsk,
-    model: ThreadModel,
-    others: List<SideChatRow>,
+    shown: SideChatShown,
+    others: List<SideChatListed>,
     behind: PageBehind,
-    turn: (SideChatRow?) -> Unit,
+    turn: (SideChatListed?) -> Unit,
     deleted: (String) -> Unit,
     done: () -> Unit,
 ) {
+    val app = shown.home.app
+    val model = shown.model
     var menu by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val sideChat = L10n.tr("Side Chat")
@@ -288,7 +393,7 @@ private fun SideChatPage(
                             if (others.isNotEmpty()) {
                                 if (isNotEmpty()) add(MenuItem.Divider)
                                 add(MenuItem.Header("Earlier Side Chats"))
-                                for (row in others.take(12)) add(MenuItem(row.title.ifEmpty { sideChat }) { turn(row) })
+                                for (row in others.take(12)) add(MenuItem(row.row.title.ifEmpty { sideChat }) { turn(row) })
                             }
                             if (!model.isSideDraft) {
                                 add(MenuItem.Divider)
@@ -302,7 +407,7 @@ private fun SideChatPage(
             trailing = { NavTextButton("Done", onClick = done) },
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            SideChatReading(app, ask, model, others, behind, turn, done)
+            SideChatReading(ask, shown, others, behind, turn, done)
         }
     }
     if (deleting) {
@@ -327,14 +432,17 @@ private fun SideChatPage(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SideChatReading(
-    app: AppModel,
     ask: SideChatAsk,
-    model: ThreadModel,
-    others: List<SideChatRow>,
+    shown: SideChatShown,
+    others: List<SideChatListed>,
     behind: PageBehind,
-    turn: (SideChatRow?) -> Unit,
+    turn: (SideChatListed?) -> Unit,
     done: () -> Unit,
 ) {
+    val app = shown.home.app
+    // The chat on screen is the root app's to know, whichever computer it is on.
+    val front = app.root ?: app
+    val model = shown.model
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
@@ -589,9 +697,9 @@ private fun SideChatReading(
         app.holdThreadModel(model)
         if (!behind.known) {
             behind.known = true
-            behind.model = app.visibleThread
+            behind.model = front.visibleThread
         }
-        app.visibleThread = model
+        front.visibleThread = model
         lightbox.gallery = {
             model.sideOwn(model.messages)
                 .flatMap { m -> messagePictures(m.parts.filter { it.kind == PartKind.File }) }
@@ -599,17 +707,17 @@ private fun SideChatReading(
                 .filter { it.isNotEmpty() }
         }
         if (model.needsLoad) model.ensureLoaded()
-        ask.begin(app, model)
+        ask.begin(shown)
         onDispose {
             VoiceOut.leave(model.threadId)
             ReadMarks.markSeen(model)
             // Another side chat of this sheet may have taken its place already.
-            if (app.visibleThread === model) app.visibleThread = behind.model
+            if (front.visibleThread === model) front.visibleThread = behind.model
             app.dropThreadModel(model)
         }
     }
     LaunchedEffect(model.threadId, model.side) {
-        model.side?.let { app.lastSideChats[ask.parent] = model.threadId to it }
+        ask.remember(shown)
     }
     OnChange(app.connectionGeneration) { _, _ ->
         app.attach(model)
@@ -809,7 +917,7 @@ private fun SideChatReading(
                 }
             }
             if (messages.isEmpty()) {
-                Box(Modifier.fillMaxSize().bottomInset(bottomPad), contentAlignment = Alignment.Center) { SideChatHint(app, model, ask.agent, others, turn) }
+                Box(Modifier.fillMaxSize().bottomInset(bottomPad), contentAlignment = Alignment.Center) { SideChatHint(app, model, shown.home.agent, others, turn) }
             }
 
             TurnStatusCapsules(
@@ -911,7 +1019,7 @@ private fun SideChatReading(
 
 /** Before the first question: what this is, and the ones asked before. */
 @Composable
-private fun SideChatHint(app: AppModel, model: ThreadModel, agent: SideAgent?, others: List<SideChatRow>, open: (SideChatRow) -> Unit) {
+private fun SideChatHint(app: AppModel, model: ThreadModel, agent: SideAgent?, others: List<SideChatListed>, open: (SideChatListed) -> Unit) {
     if (!model.loaded && model.messages.isEmpty()) {
         val err = model.loadError
         if (err != null) {
@@ -939,7 +1047,7 @@ private fun SideChatHint(app: AppModel, model: ThreadModel, agent: SideAgent?, o
             Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 for (row in others.take(4)) {
                     Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).pressable { open(row) }, contentAlignment = Alignment.Center) {
-                        T(row.title.ifEmpty { L10n.tr("Side Chat") }, IosFont.subheadline, Theme.Text.primary, maxLines = 1)
+                        T(row.row.title.ifEmpty { L10n.tr("Side Chat") }, IosFont.subheadline, Theme.Text.primary, maxLines = 1)
                     }
                 }
             }
