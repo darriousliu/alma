@@ -1,6 +1,7 @@
 package me.yetone.alma.support
 
 import kotlinx.coroutines.runBlocking
+import me.yetone.alma.agents.HerdrSent
 import me.yetone.alma.artifacts.fileBytes
 import me.yetone.alma.networking.AlmaApi
 import me.yetone.alma.networking.Backend
@@ -115,6 +116,11 @@ class DiskCacheTest {
         assertTrue(backend.gets.last(), backend.gets.last().endsWith("&preview=780"))
         // A picture that has no small copy, or one with no height: as before.
         assertFalse(AlmaApi.hasSmallCopy("/api/assets/x.png"))
+        assertFalse(AlmaApi.hasSmallCopy("/api/herdr/files/binary?path=x.png"))
+        // What an agent sent, and a picture its reply names, have one.
+        api.chatImageData(HerdrSent.url("w1:p2", "/Users/me/out/shot.png"), 780)
+        assertTrue(backend.gets.last(), backend.gets.last().endsWith("&preview=780"))
+        assertTrue(AlmaApi.hasSmallCopy("/api/herdr/file?path=x.png"))
         api.chatImageData("/api/herdr/image/00000000000000000000000000000000.png", 0)
         assertEquals("/api/herdr/image/00000000000000000000000000000000.png", backend.gets.last())
     }

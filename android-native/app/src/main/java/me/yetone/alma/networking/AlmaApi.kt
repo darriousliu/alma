@@ -782,7 +782,8 @@ class AlmaApi(val backend: Backend, val scope: String? = null, disk: DiskCache? 
 
         /** Whether the computer makes a small copy of the picture at [path]. */
         fun hasSmallCopy(path: String): Boolean =
-            path.startsWith("/api/gallery/cache/") || path.startsWith("/api/herdr/image/") || path.startsWith("/api/files-abs-binary?")
+            path.startsWith("/api/gallery/cache/") || path.startsWith("/api/files-abs-binary?") ||
+                path.startsWith("/api/herdr/image/") || path.startsWith("/api/herdr/sent?") || path.startsWith("/api/herdr/file?")
 
         /** `http://localhost:23001/api/gallery/cache/x.png` → `/api/gallery/cache/x.png` */
         /**
