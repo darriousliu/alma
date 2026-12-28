@@ -1302,6 +1302,9 @@ data class PendingPrompt(
                 }
                 i += 1
             }
+            // A wrapped message above the agent's own input box is chat history,
+            // never a menu whose hints sit below the input box.
+            if (inputBoxBelow(raw, last)) return null
             class BareRow(val i: Int, var label: String, val marked: Boolean)
             val rows = ArrayList<BareRow>()
             for (r in first..last) {
@@ -1859,15 +1862,16 @@ data class PendingPrompt(
                     i -= 1
                 }
             }
-            // agy draws its background tasks in a panel of their own between
-            // the input box and the footer ("● [22:47:17] sleep 40 running"):
-            // the box is the next one up (X: @Orz_C).
+            // agy draws its background tasks, subagents, and swarm status in a
+            // panel of their own between the input box and the footer ("● [22:47:17]
+            // sleep 40 running", "● Agent(...)", "● Swarm(...)", "↓ 1 more"):
+            // the box is the next one up.
             var panels = 0
             while (bottom >= 0 && panels < 3) {
                 panels += 1
                 var top = -1
                 var i = bottom - 1
-                while (i >= 0 && bottom - i <= 10) {
+                while (i >= 0 && bottom - i <= 16) {
                     if (isRule(trimFrame(lines[i]))) {
                         top = i
                         break
@@ -1892,8 +1896,8 @@ data class PendingPrompt(
             return false
         }
 
-        /** A row of agy's background tasks: "● [22:47:17] sleep 40 running". */
-        private val agyTask = Regex("""^[●○◉◌•]\s*\[\d{1,2}:\d{2}(:\d{2})?\]\s""")
+        /** A row of agy's panel under its input box: background tasks, subagents, swarm status, or overflow ("↓ 1 more"). */
+        private val agyTask = Regex("""^(?:[●○◉◌•](?:\s|\[\d{1,2}:\d{2}(:\d{2})?\]\s)|[↑↓]\s+\d+\s+more\b)""")
 
         /** What the question at row `q` is about, from the rows above it, read
          *  by their shape rather than their count: up to the rule that opens
