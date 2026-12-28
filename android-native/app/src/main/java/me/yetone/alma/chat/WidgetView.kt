@@ -31,6 +31,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,8 +41,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,10 +61,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -65,9 +77,16 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.io.ByteArrayInputStream
 import java.net.URLEncoder
+import java.security.MessageDigest
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.yetone.alma.app.LocalApp
@@ -77,12 +96,16 @@ import me.yetone.alma.design.Hairline
 import me.yetone.alma.design.IosFont
 import me.yetone.alma.design.LocalDark
 import me.yetone.alma.design.Spinner
+import me.yetone.alma.design.SpinnerSize
 import me.yetone.alma.design.Sym
+import me.yetone.alma.design.Sys
 import me.yetone.alma.design.T
 import me.yetone.alma.design.Theme
 import me.yetone.alma.networking.Backend
 import me.yetone.alma.support.Haptics
+import me.yetone.alma.support.Iso
 import me.yetone.alma.support.JsonValue
+import me.yetone.alma.support.L10n
 import me.yetone.alma.support.sharedStateMapOf
 
 /** A finished widgetRenderer call with markup to show. */
@@ -101,15 +124,130 @@ val Part.widgetSeamless: Boolean get() = input["seamless"]?.bool == true
 
 // MARK: - Share state store
 
+internal fun sha256Hex(text: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+    val out = StringBuilder(digest.size * 2)
+    for (b in digest) {
+        val v = b.toInt() and 0xff
+        out.append("0123456789abcdef"[v ushr 4])
+        out.append("0123456789abcdef"[v and 0x0f])
+    }
+    return out.toString()
+}
+
+data class ShareExpiryLabel(val text: String, val expired: Boolean)
+
+internal fun formatViewCount(viewCount: Int): String {
+    val n = viewCount.coerceAtLeast(0)
+    return if (n == 1) "1 view" else "$n views"
+}
+
+internal fun formatShareExpiry(expiresAt: String, now: Instant = Instant.now()): ShareExpiryLabel {
+    val raw = expiresAt.trim()
+    if (raw.isEmpty()) return ShareExpiryLabel("Never expires", false)
+    val instant = Iso.parse(raw) ?: return ShareExpiryLabel(raw, false)
+    if (!instant.isAfter(now)) return ShareExpiryLabel("Expired", true)
+    val secs = Duration.between(now, instant).seconds
+    val days = (secs / 86_400L).toInt()
+    val label = when {
+        days < 1 -> "Expires today"
+        days == 1 -> "Expires in 1 day"
+        days <= 30 -> "Expires in $days days"
+        else -> {
+            val formatted = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                .withZone(ZoneId.systemDefault())
+                .format(instant)
+            "Expires $formatted"
+        }
+    }
+    return ShareExpiryLabel(label, false)
+}
+
+internal fun buildShareCreatePayload(
+    sourceKey: String,
+    cardID: String,
+    title: String,
+    description: String,
+    html: String,
+    herdrPane: String,
+    herdrPath: String,
+    dark: Boolean,
+    expiresInDays: Int? = null,
+    passcode: String? = null,
+): JsonValue {
+    val pairs = mutableListOf<Pair<String, Any?>>(
+        "sourceKey" to sourceKey,
+        "dark" to dark,
+    )
+    if (cardID.isNotEmpty()) pairs.add("cardId" to cardID)
+    if (title.isNotEmpty()) pairs.add("title" to title)
+    if (description.isNotEmpty()) pairs.add("description" to description)
+    if (html.isNotEmpty()) pairs.add("html" to html)
+    if (herdrPane.isNotEmpty()) pairs.add("herdrPane" to herdrPane)
+    if (herdrPath.isNotEmpty()) pairs.add("herdrPath" to herdrPath)
+    if (expiresInDays != null) pairs.add("expiresInDays" to expiresInDays)
+    if (passcode != null) pairs.add("passcode" to passcode)
+    return JsonValue.of(*pairs.toTypedArray())
+}
+
+internal fun buildSharePatchPayload(
+    sourceKey: String,
+    slug: String,
+    expiresInDays: Int? = null,
+    passcode: String? = null,
+): JsonValue {
+    val pairs = mutableListOf<Pair<String, Any?>>(
+        "sourceKey" to sourceKey,
+        "slug" to slug,
+    )
+    if (expiresInDays != null) pairs.add("expiresInDays" to expiresInDays)
+    if (passcode != null) pairs.add("passcode" to passcode)
+    return JsonValue.of(*pairs.toTypedArray())
+}
+
+internal fun buildCardConfigPayload(
+    shareServerUrl: String? = null,
+    shareToken: String? = null,
+    clearToken: Boolean = false,
+): JsonValue {
+    val pairs = mutableListOf<Pair<String, Any?>>()
+    if (shareServerUrl != null) pairs.add("shareServerUrl" to shareServerUrl.trim())
+    if (!shareToken.isNullOrEmpty()) pairs.add("shareToken" to shareToken.trim())
+    if (clearToken) pairs.add("clearToken" to true)
+    return JsonValue.of(*pairs.toTypedArray())
+}
+
 data class CardShareInfo(
     val sourceKey: String,
     val cardId: String,
     val slug: String,
     val shareUrl: String,
+    val serverUrl: String = "",
     val title: String,
+    val publishedHash: String = "",
+    val currentHash: String = "",
+    val visibility: String = "unlisted",
+    val viewCount: Int = 0,
     val expiresAt: String,
+    val createdAt: String = "",
     val updatedAt: String,
 ) {
+    val isPasscodeProtected: Boolean get() = visibility == "passcode"
+
+    /**
+     * True when local card content differs from [publishedHash]:
+     * - If backend populated [currentHash] (managed `cardId` cards), compare it to [publishedHash].
+     * - Otherwise, for raw HTML widgets without `cardId`, compare SHA-256 of [rawHtml] to [publishedHash].
+     */
+    fun hasLocalUpdate(rawHtml: String? = null): Boolean {
+        if (publishedHash.isEmpty()) return false
+        if (currentHash.isNotEmpty()) return !currentHash.equals(publishedHash, ignoreCase = true)
+        if (!rawHtml.isNullOrEmpty() && cardId.isEmpty()) {
+            return !sha256Hex(rawHtml).equals(publishedHash, ignoreCase = true)
+        }
+        return false
+    }
+
     companion object {
         fun from(v: JsonValue?): CardShareInfo? {
             val sk = v?.get("sourceKey")?.string?.takeIf { it.isNotEmpty() } ?: return null
@@ -120,41 +258,161 @@ data class CardShareInfo(
                 cardId = v["cardId"]?.string ?: "",
                 slug = slug,
                 shareUrl = url,
+                serverUrl = v["serverUrl"]?.string ?: "",
                 title = v["title"]?.string ?: "",
+                publishedHash = v["publishedHash"]?.string ?: "",
+                currentHash = v["currentHash"]?.string ?: "",
+                visibility = v["visibility"]?.string?.takeIf { it.isNotEmpty() } ?: "unlisted",
+                viewCount = (v["viewCount"]?.int ?: 0).coerceAtLeast(0),
                 expiresAt = v["expiresAt"]?.string ?: "",
+                createdAt = v["createdAt"]?.string ?: "",
                 updatedAt = v["updatedAt"]?.string ?: "",
             )
         }
     }
 }
 
+data class CardShareConfig(
+    val shareServerUrl: String = "",
+    val defaultShareServerUrl: String = DEFAULT_SHARE_SERVER_URL,
+    val hasToken: Boolean = false,
+) {
+    val effectiveServerUrl: String get() = shareServerUrl.ifBlank { defaultShareServerUrl }
+
+    companion object {
+        const val DEFAULT_SHARE_SERVER_URL = "https://share.alma.now"
+
+        fun from(v: JsonValue?): CardShareConfig? {
+            if (v == null || v !is JsonValue.Obj) return null
+            val def = v["defaultShareServerUrl"]?.string?.takeIf { it.isNotEmpty() } ?: DEFAULT_SHARE_SERVER_URL
+            return CardShareConfig(
+                shareServerUrl = v["shareServerUrl"]?.string.orEmpty(),
+                defaultShareServerUrl = def,
+                hasToken = v["hasToken"]?.bool == true,
+            )
+        }
+    }
+}
+
 object CardShareStore {
+    const val PRIMARY_BACKEND_KEY = "__primary__"
+
     val shares = sharedStateMapOf<String, CardShareInfo>()
     val busy = sharedStateMapOf<String, Boolean>()
     val errors = sharedStateMapOf<String, String>()
-    private var loaded = false
+    val loaded = sharedStateMapOf<String, Boolean>()
+    val serverUrls = sharedStateMapOf<String, String>()
+    val configs = sharedStateMapOf<String, CardShareConfig>()
 
-    fun applyEvent(data: JsonValue) {
-        val sk = data["sourceKey"]?.string?.takeIf { it.isNotEmpty() } ?: return
-        if (data["revoked"]?.bool == true) {
-            shares.remove(sk)
-            return
-        }
-        CardShareInfo.from(data["share"])?.let { shares[sk] = it }
+    fun backendKey(computer: String?): String = computer?.takeIf { it.isNotEmpty() } ?: PRIMARY_BACKEND_KEY
+
+    fun bucketKey(computer: String?, sourceKey: String): String = "${backendKey(computer)}|$sourceKey"
+
+    private fun bucketPrefix(computer: String?): String = "${backendKey(computer)}|"
+
+    fun shareFor(computer: String?, sourceKey: String): CardShareInfo? = shares[bucketKey(computer, sourceKey)]
+
+    fun isBusy(computer: String?, sourceKey: String): Boolean = busy[bucketKey(computer, sourceKey)] == true
+
+    fun errorFor(computer: String?, sourceKey: String): String? = errors[bucketKey(computer, sourceKey)]
+
+    fun isLoaded(computer: String?): Boolean = loaded[backendKey(computer)] == true
+
+    fun serverUrlFor(computer: String?): String? = serverUrls[backendKey(computer)]
+
+    fun configFor(computer: String?): CardShareConfig? = configs[backendKey(computer)]
+
+    fun sharesFor(computer: String?): List<CardShareInfo> {
+        val prefix = bucketPrefix(computer)
+        return shares.entries
+            .asSequence()
+            .filter { it.key.startsWith(prefix) }
+            .map { it.value }
+            .sortedWith(compareByDescending<CardShareInfo> { it.updatedAt }.thenByDescending { it.createdAt }.thenBy { it.title })
+            .toList()
     }
 
-    suspend fun loadIfNeeded(backend: Backend) {
-        if (loaded) return
-        loaded = true
+    fun invalidateLoaded(computer: String? = null) {
+        loaded.remove(backendKey(computer))
+    }
+
+    fun reset(computer: String? = null) {
+        val bk = backendKey(computer)
+        val prefix = "$bk|"
+        shares.keys.filter { it.startsWith(prefix) }.forEach { shares.remove(it) }
+        busy.keys.filter { it.startsWith(prefix) }.forEach { busy.remove(it) }
+        errors.keys.filter { it.startsWith(prefix) }.forEach { errors.remove(it) }
+        loaded.remove(bk)
+        serverUrls.remove(bk)
+        configs.remove(bk)
+    }
+
+    internal fun resetAll() {
+        shares.clear()
+        busy.clear()
+        errors.clear()
+        loaded.clear()
+        serverUrls.clear()
+        configs.clear()
+    }
+
+    fun applyEvent(data: JsonValue, computer: String? = null) {
+        val sk = data["sourceKey"]?.string?.takeIf { it.isNotEmpty() } ?: return
+        val ck = bucketKey(computer, sk)
+        if (data["revoked"]?.bool == true) {
+            shares.remove(ck)
+            return
+        }
+        CardShareInfo.from(data["share"])?.let { shares[ck] = it }
+    }
+
+    private fun replaceBucket(computer: String?, items: List<CardShareInfo>, serverUrl: String?) {
+        val bk = backendKey(computer)
+        val prefix = "$bk|"
+        val fresh = LinkedHashMap<String, CardShareInfo>(items.size)
+        for (item in items) {
+            fresh["$prefix${item.sourceKey}"] = item
+        }
+        shares.keys.filter { it.startsWith(prefix) && it !in fresh }.forEach { shares.remove(it) }
+        for ((k, v) in fresh) shares[k] = v
+        if (!serverUrl.isNullOrEmpty()) serverUrls[bk] = serverUrl
+        loaded[bk] = true
+    }
+
+    suspend fun loadIfNeeded(backend: Backend, computer: String? = null) {
+        val bk = backendKey(computer)
+        if (loaded[bk] == true) return
+        loaded[bk] = true
         try {
             val r = backend.get("/api/cards/shares")
             if (r.isOK) {
-                r.json?.get("shares")?.array?.forEach { item ->
-                    CardShareInfo.from(item)?.let { shares[it.sourceKey] = it }
-                }
+                val items = r.json?.get("shares")?.array.orEmpty().mapNotNull { CardShareInfo.from(it) }
+                replaceBucket(computer, items, r.json?.get("serverUrl")?.string)
+            } else {
+                loaded.remove(bk)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            loaded.remove(bk)
+            throw e
         } catch (_: Throwable) {
-            loaded = false
+            loaded.remove(bk)
+        }
+    }
+
+    suspend fun refresh(backend: Backend, computer: String? = null): Boolean {
+        return try {
+            val r = backend.get("/api/cards/shares?refresh=1")
+            if (r.isOK) {
+                val items = r.json?.get("shares")?.array.orEmpty().mapNotNull { CardShareInfo.from(it) }
+                replaceBucket(computer, items, r.json?.get("serverUrl")?.string)
+                true
+            } else {
+                false
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
         }
     }
 
@@ -168,70 +426,189 @@ object CardShareStore {
         herdrPane: String,
         herdrPath: String,
         dark: Boolean,
-        expiresInDays: Int = 0,
+        expiresInDays: Int? = null,
+        passcode: String? = null,
+        computer: String? = null,
     ): CardShareInfo? {
-        if (busy[sourceKey] == true) return shares[sourceKey]
-        busy[sourceKey] = true
-        errors.remove(sourceKey)
+        val ck = bucketKey(computer, sourceKey)
+        if (busy[ck] == true) return shares[ck]
+        busy[ck] = true
+        errors.remove(ck)
         return try {
-            val pairs = mutableListOf<Pair<String, Any?>>(
-                "sourceKey" to sourceKey,
-                "dark" to dark,
-                "expiresInDays" to expiresInDays,
+            val body = buildShareCreatePayload(
+                sourceKey = sourceKey,
+                cardID = cardID,
+                title = title,
+                description = description,
+                html = html,
+                herdrPane = herdrPane,
+                herdrPath = herdrPath,
+                dark = dark,
+                expiresInDays = expiresInDays,
+                passcode = passcode,
             )
-            if (cardID.isNotEmpty()) pairs.add("cardId" to cardID)
-            if (title.isNotEmpty()) pairs.add("title" to title)
-            if (description.isNotEmpty()) pairs.add("description" to description)
-            if (html.isNotEmpty()) pairs.add("html" to html)
-            if (herdrPane.isNotEmpty()) pairs.add("herdrPane" to herdrPane)
-            if (herdrPath.isNotEmpty()) pairs.add("herdrPath" to herdrPath)
-            val r = backend.post("/api/cards/share", JsonValue.of(*pairs.toTypedArray()))
+            val r = backend.post("/api/cards/share", body)
             val info = if (r.isOK) CardShareInfo.from(r.json) else null
             if (info != null) {
-                shares[sourceKey] = info
+                shares[ck] = info
                 info
             } else {
-                errors[sourceKey] = r.json?.get("error")?.string ?: "Share failed (${r.status})"
+                errors[ck] = r.json?.get("error")?.string ?: "Share failed (${r.status})"
                 null
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (t: Throwable) {
-            errors[sourceKey] = t.message ?: "Share failed"
+            errors[ck] = t.message ?: "Share failed"
             null
         } finally {
-            busy.remove(sourceKey)
+            busy.remove(ck)
         }
     }
 
-    suspend fun updateExpiry(backend: Backend, sourceKey: String, slug: String, days: Int) {
-        if (busy[sourceKey] == true) return
-        busy[sourceKey] = true
-        errors.remove(sourceKey)
-        try {
-            val body = JsonValue.of("sourceKey" to sourceKey, "slug" to slug, "expiresInDays" to days)
+    suspend fun updateExpiry(
+        backend: Backend,
+        sourceKey: String,
+        slug: String,
+        days: Int,
+        computer: String? = null,
+    ): CardShareInfo? {
+        val ck = bucketKey(computer, sourceKey)
+        if (busy[ck] == true) return shares[ck]
+        busy[ck] = true
+        errors.remove(ck)
+        return try {
+            val body = buildSharePatchPayload(sourceKey = sourceKey, slug = slug, expiresInDays = days)
             val r = backend.request("PATCH", "/api/cards/share", mapOf("content-type" to "application/json"), body.encoded())
             val info = if (r.isOK) CardShareInfo.from(r.json) else null
-            if (info != null) shares[sourceKey] = info
-            else errors[sourceKey] = r.json?.get("error")?.string ?: "Failed to update expiry"
+            if (info != null) {
+                shares[ck] = info
+                info
+            } else {
+                errors[ck] = r.json?.get("error")?.string ?: "Failed to update expiry"
+                null
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (t: Throwable) {
-            errors[sourceKey] = t.message ?: "Failed to update expiry"
+            errors[ck] = t.message ?: "Failed to update expiry"
+            null
         } finally {
-            busy.remove(sourceKey)
+            busy.remove(ck)
         }
     }
 
-    suspend fun unshare(backend: Backend, sourceKey: String, slug: String) {
-        if (busy[sourceKey] == true) return
-        busy[sourceKey] = true
-        errors.remove(sourceKey)
-        try {
+    suspend fun updatePasscode(
+        backend: Backend,
+        computer: String?,
+        sourceKey: String,
+        slug: String,
+        passcode: String,
+    ): CardShareInfo? {
+        val ck = bucketKey(computer, sourceKey)
+        if (busy[ck] == true) return shares[ck]
+        busy[ck] = true
+        errors.remove(ck)
+        return try {
+            val body = buildSharePatchPayload(sourceKey = sourceKey, slug = slug, passcode = passcode)
+            val r = backend.request("PATCH", "/api/cards/share", mapOf("content-type" to "application/json"), body.encoded())
+            val info = if (r.isOK) CardShareInfo.from(r.json) else null
+            if (info != null) {
+                shares[ck] = info
+                info
+            } else {
+                errors[ck] = r.json?.get("error")?.string ?: "Failed to update passcode"
+                null
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            errors[ck] = t.message ?: "Failed to update passcode"
+            null
+        } finally {
+            busy.remove(ck)
+        }
+    }
+
+    suspend fun unshare(
+        backend: Backend,
+        sourceKey: String,
+        slug: String,
+        computer: String? = null,
+    ): Boolean {
+        val ck = bucketKey(computer, sourceKey)
+        if (busy[ck] == true) return false
+        busy[ck] = true
+        errors.remove(ck)
+        return try {
             val q = "sourceKey=${URLEncoder.encode(sourceKey, "UTF-8")}&slug=${URLEncoder.encode(slug, "UTF-8")}"
             val r = backend.delete("/api/cards/share?$q")
-            if (r.isOK) shares.remove(sourceKey)
-            else errors[sourceKey] = r.json?.get("error")?.string ?: "Failed to stop sharing"
+            if (r.isOK) {
+                shares.remove(ck)
+                true
+            } else {
+                errors[ck] = r.json?.get("error")?.string ?: "Failed to stop sharing"
+                false
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (t: Throwable) {
-            errors[sourceKey] = t.message ?: "Failed to stop sharing"
+            errors[ck] = t.message ?: "Failed to stop sharing"
+            false
         } finally {
-            busy.remove(sourceKey)
+            busy.remove(ck)
+        }
+    }
+
+    suspend fun loadConfig(backend: Backend, computer: String? = null): Result<CardShareConfig> {
+        val bk = backendKey(computer)
+        return try {
+            val r = backend.get("/api/cards/config")
+            val cfg = if (r.isOK) CardShareConfig.from(r.json) else null
+            if (cfg != null) {
+                configs[bk] = cfg
+                Result.success(cfg)
+            } else {
+                val msg = r.json?.get("error")?.string ?: "Failed to load share config (${r.status})"
+                Result.failure(IllegalStateException(msg))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
+    suspend fun saveConfig(
+        backend: Backend,
+        computer: String? = null,
+        shareServerUrl: String? = null,
+        shareToken: String? = null,
+        clearToken: Boolean = false,
+    ): Result<CardShareConfig> {
+        val bk = backendKey(computer)
+        return try {
+            val body = buildCardConfigPayload(
+                shareServerUrl = shareServerUrl,
+                shareToken = shareToken,
+                clearToken = clearToken,
+            )
+            val r = backend.put("/api/cards/config", body)
+            if (!r.isOK) {
+                val msg = r.json?.get("error")?.string ?: "Failed to save share config (${r.status})"
+                return Result.failure(IllegalStateException(msg))
+            }
+            val parsed = CardShareConfig.from(r.json)
+            if (parsed != null) {
+                configs[bk] = parsed
+                Result.success(parsed)
+            } else {
+                loadConfig(backend, computer)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
         }
     }
 }
@@ -335,14 +712,19 @@ fun WidgetView(
     }
     val key = WidgetDocumentCache.key(resolvedHTML, cardID, dark)
     val backend = if (computer != null) app?.backend(computer) ?: app?.api?.backend else app?.api?.backend
+    val storeComputer = computer ?: app?.pairing?.id
 
     var document by remember(key) { mutableStateOf<String?>(null) }
     var unsupported by remember(key) { mutableStateOf(false) }
     var showFullScreen by remember { mutableStateOf(false) }
     var showShareDialog by remember { mutableStateOf(false) }
 
-    val share = CardShareStore.shares[sourceKey]
-    val isBusy = CardShareStore.busy[sourceKey] == true
+    val share = CardShareStore.shareFor(storeComputer, sourceKey)
+    val isBusy = CardShareStore.isBusy(storeComputer, sourceKey)
+    val localHtmlForHash = if (cardID.isEmpty() && (herdrPane.isEmpty() || resolvedHTML == html)) html else null
+    val hasUpdate = remember(share?.publishedHash, share?.currentHash, localHtmlForHash) {
+        share?.hasLocalUpdate(localHtmlForHash) == true
+    }
 
     fun copyToClipboard(text: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -363,7 +745,18 @@ fun WidgetView(
     fun publish(openSystemShare: Boolean) {
         val b = backend ?: return
         scope.launch {
-            val info = CardShareStore.share(b, sourceKey, cardID, title, subtitle, html, herdrPane, herdrPath, dark)
+            val info = CardShareStore.share(
+                backend = b,
+                sourceKey = sourceKey,
+                cardID = cardID,
+                title = title,
+                description = subtitle,
+                html = html,
+                herdrPane = herdrPane,
+                herdrPath = herdrPath,
+                dark = dark,
+                computer = storeComputer,
+            )
             if (info != null) {
                 copyToClipboard(info.shareUrl)
                 Haptics.notify(Haptics.Notify.Success)
@@ -462,8 +855,30 @@ fun WidgetView(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Box(Modifier.size(6.dp).clip(CircleShape).background(green))
+                                if (share.isPasscodeProtected) {
+                                    Sym("lock.fill", 9.dp, green)
+                                } else {
+                                    Box(Modifier.size(6.dp).clip(CircleShape).background(green))
+                                }
                                 T("Shared", IosFont.caption2.copy(fontWeight = FontWeight.Medium), green, maxLines = 1)
+                            }
+                            if (hasUpdate) {
+                                val amber = if (dark) Color(0xFFF59E0B) else Color(0xFFD97706)
+                                Row(
+                                    Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(amber.copy(alpha = 0.15f))
+                                        .clickable {
+                                            Haptics.selection()
+                                            showShareDialog = true
+                                        }
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Box(Modifier.size(5.dp).clip(CircleShape).background(amber))
+                                    T("Update", IosFont.caption2.copy(fontWeight = FontWeight.Medium), amber, maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -475,7 +890,7 @@ fun WidgetView(
                             Modifier
                                 .size(32.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .semantics { contentDescription = "Open card full screen" }
+                                .semantics { contentDescription = L10n.tr("Open card full screen") }
                                 .clickable(enabled = doc != null) {
                                     Haptics.selection()
                                     showFullScreen = true
@@ -488,7 +903,7 @@ fun WidgetView(
                             Modifier
                                 .size(32.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .semantics { contentDescription = if (share != null) "Manage shared link" else "Share as web page" }
+                                .semantics { contentDescription = L10n.tr(if (share != null) "Manage shared link" else "Share as web page") }
                                 .clickable(enabled = !isBusy && backend != null) {
                                     Haptics.impact(Haptics.Impact.Light)
                                     if (share != null) showShareDialog = true
@@ -569,92 +984,36 @@ fun WidgetView(
     }
 
     if (showShareDialog) {
-        val err = CardShareStore.errors[sourceKey]
-        Dialog(onDismissRequest = { showShareDialog = false }) {
-            FullRateWindow()
-            val shape = RoundedCornerShape(16.dp)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(Theme.Surface.card)
-                    .border(1.dp, Theme.Surface.separator, shape)
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                T(title, IosFont.headline, Theme.Text.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (!err.isNullOrEmpty()) {
-                    T(err, IosFont.footnote, Theme.Text.destructive)
+        WidgetShareManageDialog(
+            title = title,
+            sourceKey = sourceKey,
+            share = share,
+            hasUpdate = hasUpdate,
+            isBusy = isBusy,
+            error = CardShareStore.errorFor(storeComputer, sourceKey),
+            dark = dark,
+            backend = backend,
+            computer = storeComputer,
+            onCopy = { url ->
+                copyToClipboard(url)
+                Haptics.notify(Haptics.Notify.Success)
+            },
+            onSystemShare = { url ->
+                showShareDialog = false
+                launchSystemShare(url)
+            },
+            onOpenUrl = { url ->
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
-                if (share != null) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Theme.Surface.code)
-                            .padding(10.dp),
-                    ) {
-                        T(share.shareUrl, IosFont.caption.copy(fontFamily = FontFamily.Monospace), Theme.Text.primary, maxLines = 2)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ShareActionChip("doc.on.doc", "Copy") {
-                            copyToClipboard(share.shareUrl)
-                            Haptics.notify(Haptics.Notify.Success)
-                        }
-                        ShareActionChip("square.and.arrow.up", "Share") {
-                            showShareDialog = false
-                            launchSystemShare(share.shareUrl)
-                        }
-                        ShareActionChip("globe", "Open") {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(share.shareUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ShareActionChip("arrow.clockwise", "Update") { publish(openSystemShare = false) }
-                        for ((days, label) in listOf(0 to "Never", 7 to "7d", 30 to "30d")) {
-                            ShareActionChip(null, label) {
-                                val b = backend ?: return@ShareActionChip
-                                scope.launch { CardShareStore.updateExpiry(b, sourceKey, share.slug, days) }
-                            }
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ShareActionChip("trash", "Stop Sharing", destructive = true) {
-                            val b = backend ?: return@ShareActionChip
-                            scope.launch {
-                                CardShareStore.unshare(b, sourceKey, share.slug)
-                                if (CardShareStore.shares[sourceKey] == null) showShareDialog = false
-                            }
-                        }
-                        T(
-                            "Done",
-                            IosFont.subheadline.copy(fontWeight = FontWeight.SemiBold),
-                            Theme.accent,
-                            modifier = Modifier.clickable { showShareDialog = false }.padding(8.dp),
-                        )
-                    }
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        T(
-                            "Close",
-                            IosFont.subheadline.copy(fontWeight = FontWeight.SemiBold),
-                            Theme.accent,
-                            modifier = Modifier.clickable { showShareDialog = false }.padding(8.dp),
-                        )
-                    }
-                }
-            }
-        }
+            },
+            onRepublish = { publish(openSystemShare = false) },
+            onDismiss = { showShareDialog = false },
+        )
     }
 
-    LaunchedEffect(key, backend) {
-        if (backend != null) CardShareStore.loadIfNeeded(backend)
+    LaunchedEffect(key, backend, storeComputer) {
+        if (backend != null) CardShareStore.loadIfNeeded(backend, storeComputer)
         val cache = WidgetDocumentCache
         if (key in cache.unsupported) { unsupported = true; return@LaunchedEffect }
         cache.documents[key]?.let { document = it; return@LaunchedEffect }
@@ -677,15 +1036,395 @@ fun WidgetView(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ShareActionChip(icon: String?, label: String, destructive: Boolean = false, onClick: () -> Unit) {
-    val fg = if (destructive) Theme.Text.destructive else Theme.Text.primary
+private fun WidgetShareManageDialog(
+    title: String,
+    sourceKey: String,
+    share: CardShareInfo?,
+    hasUpdate: Boolean,
+    isBusy: Boolean,
+    error: String?,
+    dark: Boolean,
+    backend: Backend?,
+    computer: String?,
+    onCopy: (String) -> Unit,
+    onSystemShare: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onRepublish: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var passcodeDraft by remember(sourceKey) { mutableStateOf("") }
+    var revealPasscode by remember(sourceKey) { mutableStateOf(false) }
+    var copiedFeedback by remember { mutableStateOf(false) }
+
+    LaunchedEffect(backend, computer) {
+        if (backend != null) CardShareStore.refresh(backend, computer)
+    }
+    LaunchedEffect(copiedFeedback) {
+        if (copiedFeedback) {
+            delay(1_800)
+            copiedFeedback = false
+        }
+    }
+
+    val amber = if (dark) Color(0xFFF59E0B) else Color(0xFFD97706)
+    val green = Color(0xFF10B981)
+
+    Dialog(onDismissRequest = onDismiss) {
+        FullRateWindow()
+        val shape = RoundedCornerShape(16.dp)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Theme.Surface.card)
+                .border(1.dp, Theme.Surface.separator, shape)
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                T(
+                    title,
+                    IosFont.headline,
+                    Theme.Text.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isBusy) {
+                    Spacer(Modifier.width(8.dp))
+                    Spinner(SpinnerSize.small)
+                }
+            }
+
+            if (!error.isNullOrEmpty()) {
+                T(error, IosFont.footnote, Theme.Text.destructive)
+            }
+
+            if (share != null) {
+                val expiry = remember(share.expiresAt) { formatShareExpiry(share.expiresAt) }
+                // Metadata strip: views, lock status, expiry
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ShareMetaBadge(
+                        icon = "eye",
+                        text = formatViewCount(share.viewCount),
+                        tint = Theme.Text.secondary,
+                        bg = Theme.Surface.code,
+                    )
+                    if (share.isPasscodeProtected) {
+                        ShareMetaBadge(
+                            icon = "lock.fill",
+                            text = "Locked",
+                            tint = green,
+                            bg = green.copy(alpha = 0.14f),
+                        )
+                    }
+                    ShareMetaBadge(
+                        icon = "clock",
+                        text = expiry.text,
+                        tint = if (expiry.expired) Theme.Text.destructive else Theme.Text.secondary,
+                        bg = if (expiry.expired) Theme.Text.destructive.copy(alpha = 0.12f) else Theme.Surface.code,
+                    )
+                }
+
+                if (hasUpdate) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(amber.copy(alpha = 0.12f))
+                            .border(1.dp, amber.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Sym("arrow.clockwise", 13.dp, amber)
+                        T(
+                            "Local changes not yet published",
+                            IosFont.footnote,
+                            amber,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                // URL box (tapping copies)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Theme.Surface.code)
+                        .clickable {
+                            onCopy(share.shareUrl)
+                            copiedFeedback = true
+                        }
+                        .padding(10.dp),
+                ) {
+                    T(
+                        share.shareUrl,
+                        IosFont.caption.copy(fontFamily = FontFamily.Monospace),
+                        Theme.Text.primary,
+                        maxLines = 2,
+                    )
+                }
+
+                // Primary link actions
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ShareActionChip(if (copiedFeedback) "checkmark" else "doc.on.doc", if (copiedFeedback) "Copied" else "Copy") {
+                        onCopy(share.shareUrl)
+                        copiedFeedback = true
+                    }
+                    ShareActionChip("square.and.arrow.up", "Share") {
+                        onSystemShare(share.shareUrl)
+                    }
+                    ShareActionChip("globe", "Open") {
+                        onOpenUrl(share.shareUrl)
+                    }
+                    ShareActionChip(
+                        icon = "arrow.clockwise",
+                        label = "Update",
+                        highlight = if (hasUpdate) amber else null,
+                        enabled = !isBusy && backend != null,
+                    ) {
+                        onRepublish()
+                    }
+                }
+
+                // Expiration selector
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    T("Expires", IosFont.caption, Theme.Text.secondary, modifier = Modifier.padding(end = 2.dp))
+                    for ((days, label) in listOf(0 to "Never", 7 to "7d", 30 to "30d")) {
+                        ShareActionChip(null, label, enabled = !isBusy && backend != null) {
+                            val b = backend ?: return@ShareActionChip
+                            scope.launch {
+                                val updated = CardShareStore.updateExpiry(b, sourceKey, share.slug, days, computer)
+                                if (updated != null) Haptics.notify(Haptics.Notify.Success)
+                            }
+                        }
+                    }
+                }
+
+                Hairline()
+
+                // Passcode protection controls
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Sym("lock.fill", 13.dp, if (share.isPasscodeProtected) green else Theme.Text.secondary)
+                            T("Passcode Protection", IosFont.footnote.copy(fontWeight = FontWeight.SemiBold), Theme.Text.primary)
+                        }
+                        T(
+                            if (share.isPasscodeProtected) "Locked" else "Unlisted",
+                            IosFont.caption2.copy(fontWeight = FontWeight.Medium),
+                            if (share.isPasscodeProtected) green else Theme.Text.secondary,
+                        )
+                    }
+
+                    fun submitPasscode() {
+                        val b = backend ?: return
+                        val code = passcodeDraft.trim()
+                        if (code.isEmpty() || isBusy) return
+                        scope.launch {
+                            val updated = CardShareStore.updatePasscode(b, computer, sourceKey, share.slug, code)
+                            if (updated != null) {
+                                passcodeDraft = ""
+                                Haptics.notify(Haptics.Notify.Success)
+                            } else {
+                                Haptics.notify(Haptics.Notify.Error)
+                            }
+                        }
+                    }
+
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Theme.Surface.code)
+                            .border(1.dp, Theme.Surface.separator, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (passcodeDraft.isEmpty()) {
+                                T(
+                                    if (share.isPasscodeProtected) "New passcode" else "Enter passcode",
+                                    IosFont.footnote,
+                                    Sys.tertiaryLabel,
+                                    maxLines = 1,
+                                )
+                            }
+                            BasicTextField(
+                                value = passcodeDraft,
+                                onValueChange = { passcodeDraft = it.replace("\n", "") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                textStyle = IosFont.footnote.copy(color = Theme.Text.primary),
+                                cursorBrush = SolidColor(Theme.accent),
+                                visualTransformation = if (revealPasscode) VisualTransformation.None else PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(
+                                    autoCorrectEnabled = false,
+                                    keyboardType = KeyboardType.Password,
+                                    imeAction = ImeAction.Done,
+                                ),
+                                keyboardActions = KeyboardActions(onDone = { submitPasscode() }),
+                            )
+                        }
+                        if (passcodeDraft.isNotEmpty()) {
+                            T(
+                                if (revealPasscode) "Hide" else "Show",
+                                IosFont.caption.copy(fontWeight = FontWeight.Medium),
+                                Theme.Text.secondary,
+                                modifier = Modifier
+                                    .clickable { revealPasscode = !revealPasscode }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val canSet = passcodeDraft.trim().isNotEmpty() && !isBusy && backend != null
+                        ShareActionChip(
+                            icon = "lock.fill",
+                            label = if (share.isPasscodeProtected) "Change Passcode" else "Set Passcode",
+                            enabled = canSet,
+                        ) { submitPasscode() }
+
+                        if (share.isPasscodeProtected) {
+                            ShareActionChip(
+                                icon = "lock",
+                                label = "Remove Passcode",
+                                destructive = true,
+                                enabled = !isBusy && backend != null,
+                            ) {
+                                val b = backend ?: return@ShareActionChip
+                                scope.launch {
+                                    val updated = CardShareStore.updatePasscode(b, computer, sourceKey, share.slug, "")
+                                    if (updated != null) {
+                                        passcodeDraft = ""
+                                        Haptics.notify(Haptics.Notify.Success)
+                                    } else {
+                                        Haptics.notify(Haptics.Notify.Error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Hairline()
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ShareActionChip("trash", "Stop Sharing", destructive = true, enabled = !isBusy && backend != null) {
+                        val b = backend ?: return@ShareActionChip
+                        scope.launch {
+                            val ok = CardShareStore.unshare(b, sourceKey, share.slug, computer)
+                            if (ok) {
+                                Haptics.impact()
+                                onDismiss()
+                            }
+                        }
+                    }
+                    T(
+                        "Done",
+                        IosFont.subheadline.copy(fontWeight = FontWeight.SemiBold),
+                        Theme.accent,
+                        modifier = Modifier.clickable(onClick = onDismiss).padding(8.dp),
+                    )
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    T(
+                        "Close",
+                        IosFont.subheadline.copy(fontWeight = FontWeight.SemiBold),
+                        Theme.accent,
+                        modifier = Modifier.clickable(onClick = onDismiss).padding(8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ShareMetaBadge(icon: String, text: String, tint: Color, bg: Color) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Sym(icon, 11.dp, tint)
+        T(text, IosFont.caption2.copy(fontWeight = FontWeight.Medium), tint, maxLines = 1)
+    }
+}
+
+@Composable
+internal fun ShareActionChip(
+    icon: String?,
+    label: String,
+    destructive: Boolean = false,
+    highlight: Color? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val fg = when {
+        !enabled -> Theme.Text.tertiary
+        destructive -> Theme.Text.destructive
+        highlight != null -> highlight
+        else -> Theme.Text.primary
+    }
+    val borderColor = when {
+        !enabled -> Theme.Surface.separator.copy(alpha = 0.6f)
+        destructive -> Theme.Text.destructive.copy(alpha = 0.35f)
+        highlight != null -> highlight.copy(alpha = 0.45f)
+        else -> Theme.Surface.separator
+    }
+    val bgColor = when {
+        !enabled -> Color.Transparent
+        highlight != null -> highlight.copy(alpha = 0.12f)
+        else -> Color.Transparent
+    }
     val shape = RoundedCornerShape(8.dp)
     Row(
         Modifier
             .clip(shape)
-            .border(1.dp, if (destructive) Theme.Text.destructive.copy(alpha = 0.35f) else Theme.Surface.separator, shape)
-            .clickable(onClick = onClick)
+            .background(bgColor)
+            .border(1.dp, borderColor, shape)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),

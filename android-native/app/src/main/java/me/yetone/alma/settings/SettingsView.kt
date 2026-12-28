@@ -89,6 +89,7 @@ private object SettingsPage {
     const val AGENTS = "coding.agents"
     const val QUOTA = "quota"
     const val USAGE = "usage"
+    const val SHARED_PAGES = "shared.pages"
     const val MODEL = "model."
 }
 
@@ -121,6 +122,7 @@ fun SettingsView(app: AppModel, onDismiss: () -> Unit) {
             "codingagents" -> path.push(SettingsPage.AGENTS)
             "quota" -> path.push(SettingsPage.QUOTA)
             "usage" -> path.push(SettingsPage.USAGE)
+            "sharedpages" -> path.push(SettingsPage.SHARED_PAGES)
             "toolmodel" -> path.push(SettingsPage.MODEL + BackgroundModel.Tool.name)
             "translationmodel" -> path.push(SettingsPage.MODEL + BackgroundModel.Translation.name)
         }
@@ -162,6 +164,7 @@ fun SettingsView(app: AppModel, onDismiss: () -> Unit) {
                         SettingsPage.AGENTS -> CodingAgentsSettings(app)
                         SettingsPage.QUOTA -> QuotaPage(app)
                         SettingsPage.USAGE -> UsagePage(app)
+                        SettingsPage.SHARED_PAGES -> SharedWebPagesSettings(app)
                         ProvidersStore.PAGE -> ProvidersSettings(app, providers)
                         ProvidersStore.ADD -> AddProviderPage(app, providers)
                         SettingsPage.BOTS -> me.yetone.alma.personal.BotsDirectoryPage(app) { tid ->
@@ -429,6 +432,12 @@ private fun SettingsRoot(
                 if (app.api != null) Labeled("Coding Agents", "", disclosure = true) { push(SettingsPage.AGENTS) }
                 if (app.api != null) Labeled("Quota Left", "", disclosure = true) { push(SettingsPage.QUOTA) }
                 if (app.api != null) Labeled("Usage", "", disclosure = true) { push(SettingsPage.USAGE) }
+                if (app.api != null) {
+                    val sharedCount = me.yetone.alma.chat.CardShareStore.sharesFor(app.pairing?.id).size
+                    Labeled("Shared Web Pages", if (sharedCount > 0) "$sharedCount" else "", Sys.secondaryLabel, disclosure = true) {
+                        push(SettingsPage.SHARED_PAGES)
+                    }
+                }
                 if (app.api != null) BackgroundModelRow(app, BackgroundModel.Tool) { push(SettingsPage.MODEL + it.name) }
             }
 
