@@ -645,6 +645,16 @@ data class PendingPrompt(
         val keys: List<List<String>>? = null,
     ) {
         val id: String get() = number
+
+        /** agy's own row for the user's words. Claude Code's "Type something"
+         *  takes them as soon as the cursor is on it; here Enter opens a
+         *  field first, and until then letters are dropped and a digit picks
+         *  a row. */
+        val isWriteIn: Boolean get() = label == "Write-in..." || label == "Write-in…" || writeInIsOpen
+        val writeInIsOpen: Boolean get() = label.startsWith(WRITE_IN_OPEN)
+
+        /** A row for the user's words that still shows its hint. */
+        val hasNoWordsYet: Boolean get() = label.startsWith("Type something") || isWriteIn
     }
 
     /** The keys an option takes in place of its number or a move to its row. */
@@ -735,10 +745,11 @@ data class PendingPrompt(
 
     /** Whether the option takes the user's own words: Claude Code's "Type
      *  something" row, which in a multiple-choice question shows what was
-     *  typed in place of its label, so there it is the last box. */
+     *  typed in place of its label, so there it is the last box; and agy's
+     *  "Write-in...". */
     fun isFreeText(i: Int): Boolean {
         val option = options[i]
-        if (option.label.startsWith("Type something")) return true
+        if (option.hasNoWordsYet) return true
         return submit != null && option.checked != null && i == options.indexOfLast { it.checked != null }
     }
 
@@ -765,6 +776,10 @@ data class PendingPrompt(
     }
 
     companion object {
+        /** What agy's write-in field says while it is empty: the row is
+         *  "Write-in..." until Enter, or its number, opens the field. */
+        const val WRITE_IN_OPEN = "Write-in reply"
+
         /** The question the agent waits on, from its transcript alone, for
          *  when the screen can't be read (a phone's link dropping, a read
          *  stuck behind it) or reads as no question: the banner said only

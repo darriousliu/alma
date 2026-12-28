@@ -2602,3 +2602,4 @@
 "Failed to load shared pages" = "공유된 페이지를 불러오지 못했어요";
 "Failed to load share server settings" = "공유 서버 설정을 불러오지 못했어요";
 "Failed to save share server settings" = "공유 서버 설정을 저장하지 못했어요";
+"The write-in field didn't open" = "직접 입력란이 열리지 않았어요";

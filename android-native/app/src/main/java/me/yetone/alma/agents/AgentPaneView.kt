@@ -3064,7 +3064,7 @@ internal fun AgentPromptBanner(
     fun choose(index: Int, seen: PendingPrompt) {
         val option = seen.options[index]
         if (seen.isFreeText(index)) {
-            if (draftFor != option.number) draft = if (option.label.startsWith("Type something")) "" else option.label
+            if (draftFor != option.number) draft = if (option.hasNoWordsYet) "" else option.label
             draftFor = option.number
             editing = option.number
             scope.launch {
@@ -3189,8 +3189,22 @@ internal fun AgentPromptBanner(
         }
     }
 
+    /** Opens agy's write-in field and waits for it: words typed at the
+     *  closed row are dropped, and a digit in them picks another row. */
+    suspend fun openWriteIn(i: Int, now: PendingPrompt): Boolean {
+        val option = now.options[i]
+        if (option.writeInIsOpen) return true
+        if (runCatching { press(option.number, now.row(i), now) }.isFailure) return false
+        repeat(12) {
+            delay(150)
+            if (read().getOrNull()?.let { ANSIText.strip(it).contains(PendingPrompt.WRITE_IN_OPEN) } == true) return true
+        }
+        return false
+    }
+
     /** The user's own words on the "Type something" row: Claude Code ticks
-     *  the row as text lands on it, and a single choice goes with Enter. */
+     *  the row as text lands on it, and a single choice goes with Enter.
+     *  agy's row opens a field first, and Enter sends it in every question. */
     fun type(text: String, index: Int, seen: PendingPrompt) {
         val words = text.trim()
         editing = null
@@ -3199,10 +3213,27 @@ internal fun AgentPromptBanner(
         scope.launch {
             val now = confirm(seen) ?: return@launch
             val i = seen.indexIn(now, index)
+            val option = now.options[i]
+            if (option.isWriteIn) {
+                if (!openWriteIn(i, now)) {
+                    failure = "The write-in field didn't open"
+                    // Another tap on the row brings the words back.
+                    draft = words
+                    draftFor = seen.options[index].number
+                    Haptics.notify(Haptics.Notify.Error)
+                    reread()
+                    return@launch
+                }
+                runCatching { agents.sendText(pane, words) }
+                chosen = option.number
+                runCatching { agents.sendKeys(pane, listOf("enter")) }
+                delay(300)
+                reread()
+                return@launch
+            }
             val steps = now.steps(now.row(i))
             if (steps != null) {
-                val old = now.options[i].label
-                val erase = if (old.startsWith("Type something")) 0 else graphemes(old).size
+                val erase = if (option.hasNoWordsYet) 0 else graphemes(option.label).size
                 runCatching { agents.sendKeys(pane, move(steps) + List(erase) { "backspace" }) }
             } else if (now.fromCall) {
                 // No cursor seen: the row's number takes the cursor to it.
@@ -3421,7 +3452,7 @@ internal fun AgentPromptBanner(
                                             Box {
                                                 if (draft.isEmpty()) {
                                                     T(
-                                                        if (option.label.startsWith("Type something")) "Type something" else option.label,
+                                                        if (option.hasNoWordsYet) "Type something" else option.label,
                                                         IosFont.subheadline, Sys.tertiaryLabel, maxLines = 1,
                                                     )
                                                 }
