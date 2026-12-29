@@ -1021,6 +1021,17 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
         }
     }
 
+    /** A hold that failed, at the start or after the release: the panel goes
+     *  and the reason stands above the field for a moment. */
+    fun sayWhyFailed(): Boolean {
+        val failed = dictation.state as? me.yetone.alma.artifacts.Dictation.State.Failed ?: return false
+        hold = null
+        holdNote = failed.message
+        dictation.dismissFailure()
+        Haptics.notify(Haptics.Notify.Error)
+        return true
+    }
+
     /** Let go on Polish: the computer's model cleans the words up
      *  (POST /api/dictation/polish), the panel saying so; a tap on it, 20s
      *  or a Mac without it puts the words in as said. */
@@ -1030,7 +1041,7 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
         scope.launch {
             val words = dictation.finish()
             dictation.takeRecording()?.file?.delete()
-            if (hold != HoldPhase.Sending) return@launch
+            if (hold != HoldPhase.Sending || sayWhyFailed()) return@launch
             if (words.isEmpty()) { hold = null; return@launch }
             holdSettled = words
             holdPolishing = true
@@ -1074,13 +1085,7 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
         val outcome = HoldToTalk.outcome(finalAim, heldMs)
         holdAim = HoldToTalk.Aim.None
         // Couldn't listen (no model, no recognizer): say why, briefly.
-        (dictation.state as? me.yetone.alma.artifacts.Dictation.State.Failed)?.let { f ->
-            hold = null
-            holdNote = f.message
-            dictation.dismissFailure()
-            Haptics.notify(Haptics.Notify.Error)
-            return
-        }
+        if (sayWhyFailed()) return
         when (outcome) {
             HoldToTalk.Outcome.Send, HoldToTalk.Outcome.Tap -> {
                 hold = HoldPhase.Sending
@@ -1088,6 +1093,7 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
                     val words = dictation.finish()
                     val rec = dictation.takeRecording()
                     if (hold != HoldPhase.Sending) { rec?.file?.delete(); return@launch }
+                    if (sayWhyFailed()) { rec?.file?.delete(); return@launch }
                     hold = null
                     // Nothing heard, nothing sent; a short one may have
                     // been after Paste.
@@ -1111,7 +1117,7 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
                 scope.launch {
                     val words = dictation.finish()
                     dictation.takeRecording()?.file?.delete()
-                    if (hold != HoldPhase.Sending) return@launch
+                    if (hold != HoldPhase.Sending || sayWhyFailed()) return@launch
                     hold = null
                     if (words.isEmpty()) return@launch
                     text = withHeard(words)
@@ -1607,6 +1613,14 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
             active = hold != null, dictation = dictation, aim = holdAim,
             sending = hold == HoldPhase.Sending, polishing = holdPolishing, settledWords = holdSettled,
             targets = holdTargets, onSkipPolish = { placePolished(null) },
+            // The computer still working the words out, and the reader done waiting.
+            onStopWaiting = {
+                if (hold == HoldPhase.Sending && !holdPolishing) {
+                    Haptics.selection()
+                    dictation.cancel()
+                    hold = null
+                }
+            },
         )
         AnimatedVisibility(handsFree && hold == null && dictation.state != me.yetone.alma.artifacts.Dictation.State.Idle, enter = enterBottom, exit = exitBottom) {
             me.yetone.alma.artifacts.DictationPill(
