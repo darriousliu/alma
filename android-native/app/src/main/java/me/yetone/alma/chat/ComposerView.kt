@@ -441,9 +441,11 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
     val showOptimize = hold == null && !tapDictating && !handsFree &&
         (promptOptimizer.isOptimizing || !textBlank && app?.settings?.shows(Feature.PromptOptimize) != false)
     val showOptimizeUndo = hold == null && !tapDictating && !handsFree && promptOptimizer.canUndo
-    val trailingAccessoryDp = (if (showOptimize) 30.dp else 0.dp) +
-        (if (showOptimizeUndo) 30.dp else 0.dp) +
-        (if (fieldMic) 30.dp else 0.dp)
+    // Over the tools row the last of them stands on the middle of Send, not
+    // past it to the right (X: @LockUrLep).
+    val trailingInset = if (tools) (ComposerTools.sendSize - 30.dp) / 2 else 0.dp
+    val trailingAccessoryDp = listOf(showOptimize, showOptimizeUndo, fieldMic).count { it }
+        .let { if (it == 0) 0.dp else 30.dp * it + trailingInset }
     LaunchedEffect(holdNote) {
         if (holdNote != null) {
             delay(3000)
@@ -1789,7 +1791,7 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
                 // right beside the mic at the field's end.
                 if (showOptimize || showOptimizeUndo || fieldMic) {
                     Row(
-                        Modifier.align(Alignment.BottomEnd),
+                        Modifier.align(Alignment.BottomEnd).padding(end = trailingInset),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (showOptimizeUndo) {
@@ -1804,7 +1806,7 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
                                     }
                                     .semantics { contentDescription = L10n.tr("Undo optimization") },
                                 contentAlignment = Alignment.Center,
-                            ) { Sym("arrow.uturn.backward", sysFont(15), Theme.Personal.ink.copy(alpha = 0.55f)) }
+                            ) { Sym("arrow.uturn.backward", sysFont(17), Theme.Personal.ink.copy(alpha = 0.55f)) }
                         }
                         if (showOptimize) {
                             val running = promptOptimizer.isOptimizing
@@ -1838,7 +1840,7 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
                                 if (running) {
                                     me.yetone.alma.design.Spinner(me.yetone.alma.design.SpinnerSize.mini, Theme.Personal.ink.copy(alpha = 0.7f))
                                 } else {
-                                    Sym("sparkles", sysFont(15), Theme.Personal.ink.copy(alpha = 0.55f))
+                                    Sym("sparkles", sysFont(17), Theme.Personal.ink.copy(alpha = 0.55f))
                                 }
                             }
                         }
@@ -1866,7 +1868,7 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
                                         onClick { dictate(); true }
                                     },
                                 contentAlignment = Alignment.Center,
-                            ) { if (hold == null) Sym("mic", sysFont(15), Theme.Personal.ink.copy(alpha = 0.55f)) }
+                            ) { if (hold == null) Sym("mic", sysFont(17), Theme.Personal.ink.copy(alpha = 0.55f)) }
                         }
                     }
                 }
