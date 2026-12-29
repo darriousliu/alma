@@ -102,7 +102,7 @@ private fun ChatLineRow(line: ChatLine.Chat, clock: ListClock, a: RowActions) {
             val fold = a.leadFold
             if (line.kids > 0 && fold != null && picked == null) {
                 Spacer(Modifier.width(8.dp))
-                LeadFoldToggle(line.kids, fold.folded(t.id)) { fold.flip(t.id) }
+                LeadFoldToggle(line.kids, fold.folded(t.id, line.isLead)) { fold.flip(t.id, line.isLead) }
             }
         }
     }

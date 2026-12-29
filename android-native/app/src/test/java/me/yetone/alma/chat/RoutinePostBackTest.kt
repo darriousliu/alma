@@ -10,7 +10,9 @@ import me.yetone.alma.relay.RelayResponseHead
 import me.yetone.alma.relay.TunnelBody
 import me.yetone.alma.support.JsonValue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Send to "…" on a reply in a routine's run (chat/RoutinePostBack.kt). */
@@ -24,6 +26,17 @@ class RoutinePostBackTest {
         assertNull(chat("""{"cronFor":"home"}""").cronFor)
         assertNull(chat("""{"isCron":true,"cronFor":"run"}""").cronFor)
         assertNull(chat("{}").cronFor)
+    }
+
+    @Test
+    fun aRunYouWroteInIsListedUnderItsConversation() {
+        val quiet = chat("""{"isCron":true,"cronFor":"home"}""")
+        assertTrue(quiet.isHidden)
+        assertNull(quiet.nestParentId)
+        val yours = chat("""{"isCron":true,"cronFor":"home","cronFollowUp":true}""")
+        assertFalse(yours.isHidden)
+        assertEquals("home", yours.nestParentId)
+        assertNull("not a Lead's chat: its replies still count as unread", yours.leadParentId)
     }
 
     @Test

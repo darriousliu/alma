@@ -557,7 +557,7 @@ fun ThreadsView(app: AppModel) {
     val clock = rememberListClock()
     val online = app.status.isOnline
     val lines = remember(shape, collapsed, revealed, projectFilters, leadFold.flips, app.foldLeadThreads, openIdNow, online, clock.today, clock.zone) {
-        ChatLines.of(shape, ChatLines.Look(collapsed, revealed, projectFilters, openIdNow, online, clock.today, clock.zone), leadFold::folded)
+        ChatLines.of(shape, ChatLines.Look(collapsed, revealed, projectFilters, openIdNow, online, clock.today, clock.zone)) { leadFold.folded(it.thread.id, it.isLead) }
     }
 
     fun setProjectFilter(id: String, f: Int) {
@@ -1428,8 +1428,8 @@ internal class PickActions(private val app: AppModel, private val leave: () -> U
 @Stable
 internal class LeadFold(private val app: AppModel) {
     var flips by mutableStateOf(mapOf<String, Boolean>()); private set
-    fun folded(id: String): Boolean = flips[id] ?: app.foldLeadThreads
-    fun flip(id: String) { flips = flips + (id to !folded(id)) }
+    fun folded(id: String, isLead: Boolean): Boolean = flips[id] ?: (isLead && app.foldLeadThreads)
+    fun flip(id: String, isLead: Boolean) { flips = flips + (id to !folded(id, isLead)) }
 }
 
 /** A label's "#rrggbb" (as the desktop stores it), or null. */

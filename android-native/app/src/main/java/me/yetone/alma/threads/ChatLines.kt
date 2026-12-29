@@ -29,8 +29,10 @@ internal sealed interface ChatLine {
         val waiting: Boolean = false,
         val unread: Boolean = false,
         val depth: Int = 0,
-        /** How many chats a Lead has under it, open or folded. */
+        /** How many chats it has under it (a Lead's, a conversation's routine
+         *  runs), open or folded. */
         val kids: Int = 0,
+        val isLead: Boolean = false,
     ) : ChatLine {
         override val key = "$place|${thread.id}"
     }
@@ -128,10 +130,10 @@ internal object ChatLines {
     fun byProject(shape: ListShape) =
         shape.pick.layout == ThreadsLayout.Projects && (shape.groups.any { it.isProject } || shape.pick.scope.isNotEmpty())
 
-    fun of(shape: ListShape, look: Look, leadFolded: (String) -> Boolean): List<ChatLine> =
+    fun of(shape: ListShape, look: Look, leadFolded: (ThreadGrouping.NestedThread) -> Boolean): List<ChatLine> =
         Work(shape, look, leadFolded).lines()
 
-    private class Work(val shape: ListShape, val look: Look, val leadFolded: (String) -> Boolean) {
+    private class Work(val shape: ListShape, val look: Look, val leadFolded: (ThreadGrouping.NestedThread) -> Boolean) {
         val out = ArrayList<ChatLine>(shape.filtered.size + 16)
         val searching = shape.pick.query.isNotBlank()
         /** Asking for you: these never go under a fold. */
@@ -257,13 +259,13 @@ internal object ChatLines {
 
         private fun line(r: GroupedRow, place: String, tail: ChatLine.Tail) = when (r) {
             is GroupedRow.Header -> ChatLine.Threads(r.group, r.count, r.collapsed, place)
-            is GroupedRow.Thread -> chat(r.item.thread, place, tail, r.item.depth + r.indent, r.item.kids)
+            is GroupedRow.Thread -> chat(r.item.thread, place, tail, r.item.depth + r.indent, r.item.kids, r.item.isLead)
         }
 
-        private fun chat(t: ChatThread, place: String, tail: ChatLine.Tail, depth: Int = 0, kids: Int = 0) = ChatLine.Chat(
+        private fun chat(t: ChatThread, place: String, tail: ChatLine.Tail, depth: Int = 0, kids: Int = 0, isLead: Boolean = false) = ChatLine.Chat(
             t, place, tail,
             project = if (tail == ChatLine.Tail.Project) ThreadGrouping.project(t, shape.live.workspaces)?.displayName else null,
-            waiting = t.id in waiting, unread = t.id in shape.unreadIds, depth = depth, kids = kids,
+            waiting = t.id in waiting, unread = t.id in shape.unreadIds, depth = depth, kids = kids, isLead = isLead,
         )
 
         /** What a folded group holds for you. */
