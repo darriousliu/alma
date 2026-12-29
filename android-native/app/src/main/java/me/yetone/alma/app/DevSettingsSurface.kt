@@ -50,6 +50,10 @@ private class DevSettingsComputer(private val mode: String) : Backend {
     override suspend fun request(method: String, path: String, headers: Map<String, String>, body: ByteArray?): HttpResponse {
         val answer: Any = when ("$method ${path.substringBefore('?')}") {
             "GET /api/settings" -> settings
+            "GET /api/handoff/tool-approvals/grants" -> mapOf(
+                "threadIds" to emptyList<String>(), "modes" to emptyMap<String, Any?>(), "asks" to true,
+                "defaultMode" to ((settings["security"] as? Map<*, *>)?.get("defaultToolMode")?.let { (it as? JsonValue)?.string ?: it } ?: "ask"),
+            )
             "PUT /api/settings" -> {
                 // ALMA_DEV_SETTINGS_FAIL: a computer that takes no change.
                 if (DevFlags.env("ALMA_DEV_SETTINGS_FAIL") == "1") throw me.yetone.alma.networking.ApiError(500, "The disk is full")

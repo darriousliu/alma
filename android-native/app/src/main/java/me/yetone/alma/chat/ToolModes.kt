@@ -49,15 +49,24 @@ class ToolModes {
      *  all tool requests" on, in a trusted project or a routine's chat. */
     data class Chat(val mode: ToolMode, val asks: Boolean)
 
+    /** What the computer says about one chat, and its default for all. */
+    data class Answer(val chat: Chat, val base: ToolMode?)
+
     /** By chat, [NEW_CHAT] for one with no row yet. None: not asked about
      *  yet, or a server older than the modes. */
     var chats by mutableStateOf<Map<String, Chat>>(emptyMap()); private set
+    /** The computer's "Default permission mode", which every chat nobody
+     *  picked a mode for follows. null: not asked yet, or a server without
+     *  it. */
+    var base by mutableStateOf<ToolMode?>(null); private set
     /** Goes up with each connection: what is on screen asks again. */
     var connects by mutableIntStateOf(0); private set
 
     // Changes heard or made, by chat: an answer asked for before one is old.
     private val changes = HashMap<String, Int>()
     private val sending = HashMap<String, Int>()
+    private var baseChanges = 0
+    private var baseSending = 0
     // Another computer's chats after each clear.
     private var epoch = 0
 
@@ -75,12 +84,14 @@ class ToolModes {
         epoch += 1
         chats = emptyMap()
         sending.clear()
+        base = null
+        baseSending = 0
     }
 
     /** A new chat got its row: shown as before until it is asked about. */
     fun created(id: String) {
         val new = chats[NEW_CHAT] ?: return
-        if (chats[id] == null) put(id, Chat(ToolMode.Ask, new.asks))
+        if (chats[id] == null) put(id, new)
     }
 
     /** A chat's mode changed on the server: here, on the desktop, or by
@@ -90,14 +101,31 @@ class ToolModes {
         if (sending[id] == null) chats[id]?.let { put(id, it.copy(mode = mode)) }
     }
 
+    /** The default changed on the computer: any chat may follow it, so what
+     *  is on screen asks again. */
+    fun heardDefault(mode: ToolMode) {
+        baseChanges += 1
+        if (baseSending == 0) adoptBase(mode)
+        connected()
+    }
+
+    /** A chat with no row yet has no mode of its own. */
+    private fun adoptBase(mode: ToolMode) {
+        base = mode
+        chats[NEW_CHAT]?.let { put(NEW_CHAT, it.copy(mode = mode)) }
+    }
+
     suspend fun refresh(id: String, api: AlmaApi) {
         val at = epoch
         repeat(3) {
             val seen = changes[id]
+            val seenBase = baseChanges
             val answer = runCatching { api.toolMode(id) }.getOrElse { return }
             if (at != epoch) return
             // Set or heard meanwhile: the answer may be from before it.
-            if (changes[id] == seen && sending[id] == null) return put(id, answer)
+            if (changes[id] != seen || sending[id] != null || baseChanges != seenBase || baseSending > 0) return@repeat
+            base = answer?.base
+            return put(id, answer?.chat)
         }
     }
 
@@ -119,6 +147,29 @@ class ToolModes {
         }
     }
 
+    /** As [set], for every chat with no mode of its own. */
+    suspend fun setDefault(mode: ToolMode, api: AlmaApi) {
+        val before = base
+        val at = epoch
+        baseChanges += 1
+        baseSending += 1
+        val turn = baseChanges
+        adoptBase(mode)
+        try {
+            api.setDefaultToolMode(mode)
+        } catch (e: Throwable) {
+            if (at == epoch && baseChanges == turn && before != null) adoptBase(before)
+            throw e
+        } finally {
+            if (at == epoch) {
+                baseChanges += 1
+                baseSending -= 1
+                // The chats that follow it are the computer's to say.
+                connected()
+            }
+        }
+    }
+
     companion object {
         const val NEW_CHAT = ""
 
@@ -132,7 +183,7 @@ class ToolModes {
             if (!app.settings.shows(Feature.PermissionMode) || model.isSideDraft) return null
             val key = key(model)
             val chat = app.toolModes.chats[key]?.takeIf { it.asks } ?: return null
-            return if (key == NEW_CHAT) model.startMode ?: ToolMode.Ask else chat.mode
+            return if (key == NEW_CHAT) model.startMode ?: chat.mode else chat.mode
         }
 
         internal fun rows(app: AppModel, model: ThreadModel, now: ToolMode): List<MenuItem> = ToolMode.entries.map { m ->
@@ -154,11 +205,29 @@ class ToolModes {
     }
 }
 
+/** Settings: what a chat does until a mode is picked in it. Not there while
+ *  nothing asks anyway, or on a computer without the setting. */
+internal fun defaultToolModeShown(app: AppModel): ToolMode? =
+    app.toolModes.base?.takeIf { app.api != null && app.toolModes.chats[ToolModes.NEW_CHAT]?.asks == true }
+
+internal fun pickDefaultToolMode(app: AppModel, mode: ToolMode) {
+    Haptics.selection()
+    val api = app.api
+    if (api == null || mode == app.toolModes.base) return
+    app.scope.launch {
+        runCatching { app.toolModes.setDefault(mode, api) }.onFailure { Log.app.error("default permission mode failed: ${it.message}") }
+    }
+}
+
 /** Asks for the shown chat's mode, and again when the link comes back. */
 @Composable
 internal fun ToolModeRefresh(app: AppModel, model: ThreadModel) {
     if (model.isSideDraft) return
-    val id = ToolModes.key(model)
+    ToolModeRefresh(app, ToolModes.key(model))
+}
+
+@Composable
+internal fun ToolModeRefresh(app: AppModel, id: String) {
     val online = app.status.isOnline
     LaunchedEffect(id, online, app.toolModes.connects) {
         val api = app.api
@@ -184,11 +253,16 @@ internal fun ComposerPermissionButton(app: AppModel, model: ThreadModel, modifie
 
 /** The chat's mode; null from a server that has none. [ToolModes.NEW_CHAT]
  *  asks for a chat not made yet. */
-suspend fun AlmaApi.toolMode(threadId: String): ToolModes.Chat? {
+suspend fun AlmaApi.toolMode(threadId: String): ToolModes.Answer? {
     val path = "/api/handoff/tool-approvals/grants"
     val r = check(backend.get(if (threadId.isEmpty()) path else path + AlmaApi.query("threadId" to threadId)))
     val modes = r.json?.get("modes")?.obj ?: return null
-    return ToolModes.Chat(ToolMode.of(modes[threadId]?.string) ?: ToolMode.Ask, r.json?.get("asks")?.bool ?: false)
+    val base = ToolMode.of(r.json?.get("defaultMode")?.string)
+    return ToolModes.Answer(ToolModes.Chat(ToolMode.of(modes[threadId]?.string) ?: base ?: ToolMode.Ask, r.json?.get("asks")?.bool ?: false), base)
+}
+
+suspend fun AlmaApi.setDefaultToolMode(mode: ToolMode) {
+    check(backend.put("/api/settings", JsonValue.of("security" to JsonValue.of("defaultToolMode" to mode.id))))
 }
 
 suspend fun AlmaApi.setToolMode(threadId: String, mode: ToolMode) {

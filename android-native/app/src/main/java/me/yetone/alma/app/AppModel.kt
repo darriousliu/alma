@@ -2863,7 +2863,7 @@ class AppModel private constructor(
                 PushCenter.removeApproval(e.requestId)
                 pendingApprovals = pendingApprovals.filter { it.requestId != e.requestId }
             }
-            is HandoffEvent.Mode -> me.yetone.alma.chat.ToolMode.of(e.mode)?.let { toolModes.heard(e.threadId, it) }
+            is HandoffEvent.Mode -> me.yetone.alma.chat.ToolMode.of(e.mode)?.let { if (e.threadId.isEmpty()) toolModes.heardDefault(it) else toolModes.heard(e.threadId, it) }
         }
     }
 

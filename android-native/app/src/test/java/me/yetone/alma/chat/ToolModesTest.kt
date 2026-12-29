@@ -29,7 +29,7 @@ class ToolModesTest {
         override val isEncrypted = false
         override suspend fun request(method: String, path: String, headers: Map<String, String>, body: ByteArray?): HttpResponse {
             val json = body?.let { JsonValue.parse(it) }
-            calls += if (method == "PUT") "PUT ${json?.get("threadId")?.string} ${json?.get("mode")?.string}" else "$method $path"
+            calls += if (method == "PUT") "PUT ${json?.get("security")?.get("defaultToolMode")?.string ?: "${json?.get("threadId")?.string} ${json?.get("mode")?.string}"}" else "$method $path"
             val now = answer
             (if (method == "PUT") putGate else getGate)?.await()
             if (method == "PUT" && putStatus != 200) return HttpResponse(putStatus, emptyMap(), """{"error":"no"}""".encodeToByteArray())
@@ -110,6 +110,62 @@ class ToolModesTest {
         assertEquals(ToolMode.Auto, modes.chats["t1"]?.mode)
         assertNull("a chat not asked about is asked when shown", modes.chats["t2"])
         assertNull(ToolMode.of("later-mode"))
+    }
+
+    /** "Default permission mode" on the computer: what a chat with none
+     *  picked shows, a new one too. */
+    @Test
+    fun followsTheDefault() = runBlocking {
+        val mac = Mac("""{"threadIds":["t1"],"modes":{"t1":"ask"},"defaultMode":"bypass","asks":true}""")
+        val api = AlmaApi(mac)
+        val modes = ToolModes()
+        for (id in listOf("t1", "t2", ToolModes.NEW_CHAT)) modes.refresh(id, api)
+        assertEquals(ToolMode.Bypass, modes.base)
+        assertEquals("picked by hand", ToolMode.Ask, modes.chats["t1"]?.mode)
+        assertEquals(ToolMode.Bypass, modes.chats["t2"]?.mode)
+        modes.created("t3")
+        assertEquals(ToolMode.Bypass, modes.chats["t3"]?.mode)
+
+        val before = modes.connects
+        modes.heardDefault(ToolMode.Auto)
+        assertEquals(ToolMode.Auto, modes.base)
+        assertEquals(ToolMode.Auto, modes.chats[ToolModes.NEW_CHAT]?.mode)
+        assertEquals("the chat on screen asks again", before + 1, modes.connects)
+
+        modes.refresh("t1", AlmaApi(Mac()))
+        assertNull("a server without the setting", modes.base)
+    }
+
+    @Test
+    fun setsTheDefault() = runBlocking {
+        val mac = Mac("""{"threadIds":[],"modes":{},"defaultMode":"ask","asks":true}""")
+        val api = AlmaApi(mac)
+        val modes = ToolModes()
+        modes.refresh(ToolModes.NEW_CHAT, api)
+        val gate = CompletableDeferred<Unit>()
+        mac.putGate = gate
+        val set = async { modes.setDefault(ToolMode.Bypass, api) }
+        while (mac.calls.size < 2) yield()
+        assertEquals(ToolMode.Bypass, modes.base)
+        // An answer from before it, and the computer's word on the way.
+        modes.refresh(ToolModes.NEW_CHAT, api)
+        assertEquals(ToolMode.Bypass, modes.base)
+        val before = modes.connects
+        mac.answer = """{"threadIds":[],"modes":{},"defaultMode":"bypass","asks":true}"""
+        gate.complete(Unit)
+        set.await()
+        assertEquals(listOf("PUT bypass"), mac.calls.filter { it.startsWith("PUT") })
+        assertEquals(before + 1, modes.connects)
+        modes.refresh(ToolModes.NEW_CHAT, api)
+        assertEquals(ToolMode.Bypass, modes.chats[ToolModes.NEW_CHAT]?.mode)
+
+        mac.putStatus = 500
+        try {
+            modes.setDefault(ToolMode.Auto, api)
+            fail("a refused change throws")
+        } catch (_: ApiError) {}
+        assertEquals(ToolMode.Bypass, modes.base)
+        assertEquals(ToolMode.Bypass, modes.chats[ToolModes.NEW_CHAT]?.mode)
     }
 
     @Test

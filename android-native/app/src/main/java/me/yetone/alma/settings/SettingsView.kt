@@ -396,7 +396,14 @@ private fun SettingsRoot(
                         push(SettingsPage.SHARED_PAGES)
                     }
                 }
-                if (app.api != null) BackgroundModelRow(app, BackgroundModel.Tool) { push(SettingsPage.MODEL + it.name) }
+                me.yetone.alma.chat.ToolModeRefresh(app, me.yetone.alma.chat.ToolModes.NEW_CHAT)
+                val defaultMode = me.yetone.alma.chat.defaultToolModeShown(app)
+                if (app.api != null) BackgroundModelRow(app, BackgroundModel.Tool, separator = defaultMode != null) { push(SettingsPage.MODEL + it.name) }
+                defaultMode?.let { now ->
+                    MenuRow("Default permission mode", now.label, me.yetone.alma.chat.ToolMode.entries.map { m ->
+                        MenuItem(m.label, m.symbol, checked = m == now) { me.yetone.alma.chat.pickDefaultToolMode(app, m) }
+                    }, separator = false)
+                }
             }
 
             IosSection(header = "Appearance") {

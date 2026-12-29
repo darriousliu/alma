@@ -386,8 +386,9 @@ class ThreadModel private constructor(
         }
         if (startsLead) startLead(t.id)
         val mode = startMode
-        // Not fatal: the chat asks, as any new one.
-        if (mode != null && mode != ToolMode.Ask) liveApi?.let { api ->
+        // The computer's default needs no row of its own. Not fatal: the
+        // chat is as any new one.
+        if (mode != null && mode != (app.toolModes.chats[ToolModes.NEW_CHAT]?.mode ?: ToolMode.Ask)) liveApi?.let { api ->
             runCatching { app.toolModes.set(t.id, mode, api) }.onFailure {
                 if (it is CancellationException) throw it
                 Log.app.error("permission mode failed ${t.id}: ${it.message}")
