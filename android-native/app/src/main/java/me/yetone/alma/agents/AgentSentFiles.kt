@@ -18,40 +18,26 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import me.yetone.alma.app.LocalApp
 import me.yetone.alma.chat.ChatFileParts
 import me.yetone.alma.chat.ChatVideoCard
 import me.yetone.alma.chat.FileChip
 import me.yetone.alma.chat.WidgetPlaceholder
 import me.yetone.alma.chat.WidgetView
-import me.yetone.alma.design.IosFont
-import me.yetone.alma.design.Theme
 import me.yetone.alma.design.pressable
-import me.yetone.alma.networking.Backend
-import me.yetone.alma.support.ErrorText
-import me.yetone.alma.support.Haptics
-import me.yetone.alma.support.JsonValue
 import me.yetone.alma.support.RemoteImage
 import java.io.File
 
@@ -260,39 +246,6 @@ object HerdrSent {
 
     fun url(pane: String, path: String): String = "/api/herdr/sent?pane=" + queryEncode(pane) + "&path=" + queryEncode(path)
 
-    /** The file under its own name in the app's cache, where the
-     *  FileProvider hands it to other apps (xml/workspace_file_paths). */
-    suspend fun download(context: Context, backend: Backend, pane: String, path: String): File =
-        downloadFrom(context, backend, url(pane, path), path)
-
-    /** A file the computer serves at `route` (a herdr send, or a file a
-     *  reply hands over in metadata.endResources), saved as [download]. */
-    suspend fun downloadFrom(context: Context, backend: Backend, route: String, path: String): File {
-        val (head, body) = backend.stream("GET", route)
-        if (head.status !in 200..299) {
-            val text = runCatching { body.readAll() }.getOrNull()
-            throw AgentError(failure(head.status, text?.let { JsonValue.parse(it) }?.get("error")?.string))
-        }
-        val dir = File(context.cacheDir, "share/sent/" + Integer.toHexString(path.hashCode()))
-        val file = File(dir, name(path))
-        val tmp = File(dir, ".${file.name}.part")
-        try {
-            withContext(Dispatchers.IO) {
-                dir.mkdirs()
-                tmp.outputStream().use { out -> for (chunk in body.chunks) out.write(chunk) }
-                if (!tmp.renameTo(file)) {
-                    tmp.copyTo(file, overwrite = true)
-                    tmp.delete()
-                }
-            }
-        } catch (e: Throwable) {
-            body.cancel()
-            tmp.delete()
-            throw e
-        }
-        return file
-    }
-
     /** What a card says when the computer won't hand the file over. */
     internal fun failure(status: Int, error: String?): String = when {
         // An older Alma's catch-all.
@@ -412,35 +365,12 @@ fun AgentSentWidget(pane: String, path: String, title: String) {
 fun SentFileCard(route: String, path: String, title: String? = null, about: String? = null) {
     val app = LocalApp.current
     val computer = LocalHerdrComputer.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var busy by remember(route) { mutableStateOf(false) }
-    var error by remember(route) { mutableStateOf<String?>(null) }
+    val file = rememberSentFile(route, path, computer) { app?.backend(computer) }
     val name = title ?: HerdrSent.name(path)
     FileChip(
         name, "",
-        Modifier.semantics { contentDescription = name }.pressable(enabled = !busy) {
-            val backend = app?.backend(computer)
-            if (backend == null) {
-                error = "Couldn't open"
-                Haptics.notify(Haptics.Notify.Error)
-                return@pressable
-            }
-            busy = true
-            error = null
-            scope.launch {
-                try {
-                    HerdrSent.open(context, HerdrSent.downloadFrom(context, backend, route, path))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    error = if (e is AgentError) e.message else ErrorText.of(e, "Couldn't open")
-                    Haptics.notify(Haptics.Notify.Error)
-                }
-                busy = false
-            }
-        },
-        detail = error ?: about,
-        busy = busy,
+        Modifier.semantics { contentDescription = name }.pressable(onClick = file.tap),
+        detail = file.note ?: about,
+        busy = file.busy,
     )
 }
