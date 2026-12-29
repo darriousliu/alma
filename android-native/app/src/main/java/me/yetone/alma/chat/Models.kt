@@ -79,6 +79,9 @@ data class ChatThread(
      *  Lead child threads under their main conversation and cascade done/archived. */
     val leadParentId: String? = raw["metadata"]?.get("leadParentId")?.string?.trim()?.takeIf { it.isNotEmpty() && it != id }
 
+    /** The conversation a routine's run belongs to (`metadata.cronFor`). */
+    val cronFor: String? = raw["metadata"]?.takeIf { it["isCron"]?.truthy == true }?.get("cronFor")?.string?.takeIf { it.isNotEmpty() && it != id }
+
     fun apply(json: JsonValue): ChatThread = from(json) ?: this
 
     /** With `metadata[key]` set, as the computer will send it. */

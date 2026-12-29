@@ -2611,3 +2611,11 @@
 "Delete Category" = "카테고리 삭제";
 "Move to Uncategorized" = "미분류로 이동";
 "Grouping" = "그룹화";
+"Send to “%@”" = "“%@”(으)로 보내기";
+"Send to its conversation" = "원래 대화로 보내기";
+"Sent to “%@”" = "“%@”(으)로 보냈어요";
+"Sent to its conversation" = "원래 대화로 보냈어요";
+"The conversation is busy, try again in a moment" = "대화가 진행 중이에요. 잠시 후 다시 시도해 주세요";
+"The conversation was deleted" = "대화가 삭제되었어요";
+"Couldn't send the reply" = "답변을 보내지 못했어요";
+"Sending…" = "보내는 중…";
