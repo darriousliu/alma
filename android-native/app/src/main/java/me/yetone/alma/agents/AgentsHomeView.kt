@@ -1421,7 +1421,7 @@ fun AgentsHomeView(
                 } else if (asSide) {
                     // The chats' foot (SidebarFootTools): Settings and More on
                     // the left, a new tab on the right.
-                    val updateDot = if (app.desktopUpdate?.needsAttention == true && app.desktopRestarting == null) Theme.accent else null
+                    val updateDot = if (app.settingsNeedsAttention) Theme.accent else null
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,

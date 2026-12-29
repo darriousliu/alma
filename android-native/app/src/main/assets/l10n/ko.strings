@@ -2627,3 +2627,13 @@
 "Only dangerous commands ask" = "위험한 명령만 묻습니다";
 "Nothing asks in this chat" = "이 대화에서는 묻지 않습니다";
 "Default permission mode" = "기본 권한 모드";
+"The computer's Remote Access sign-in has expired" = "컴퓨터의 원격 접속 로그인이 만료됐어요";
+"The relay refused the computer's sign-in" = "relay가 컴퓨터의 로그인을 거부했어요";
+"The computer's Remote Access sign-in runs out soon" = "컴퓨터의 원격 접속 로그인이 곧 만료돼요";
+"The relay refused the computer's access key" = "relay가 컴퓨터의 접속 키를 거부했어요";
+"This phone won't be able to connect away from your network. Sign in again on the computer: Settings → Remote Access." = "밖에서는 이 휴대폰으로 연결할 수 없어요. 컴퓨터에서 설정 → 원격 접속을 열고 다시 로그인해 주세요.";
+"This phone won't be able to connect away from your network. Check the relay's access key on the computer: Settings → Remote Access." = "밖에서는 이 휴대폰으로 연결할 수 없어요. 컴퓨터에서 설정 → 원격 접속을 열고 relay의 접속 키를 확인해 주세요.";
+"After that, this phone won't be able to connect away from your network. Sign in again on the computer: Settings → Remote Access." = "만료되면 밖에서 이 휴대폰으로 연결할 수 없어요. 컴퓨터에서 설정 → 원격 접속을 열고 다시 로그인해 주세요.";
+"It isn't your network. Sign in again on the computer: Settings → Remote Access." = "네트워크 문제가 아니에요. 컴퓨터에서 설정 → 원격 접속을 열고 다시 로그인해 주세요.";
+"It isn't your network. Check the relay's access key on the computer: Settings → Remote Access." = "네트워크 문제가 아니에요. 컴퓨터에서 설정 → 원격 접속을 열고 relay의 접속 키를 확인해 주세요.";
+"The computer's Remote Access sign-in has expired. It isn't your network: sign in again on the computer, in Settings → Remote Access." = "컴퓨터의 원격 접속 로그인이 만료됐어요. 네트워크 문제가 아니니, 컴퓨터에서 설정 → 원격 접속을 열고 다시 로그인해 주세요.";
