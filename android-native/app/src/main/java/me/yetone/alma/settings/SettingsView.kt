@@ -238,6 +238,12 @@ private fun SettingsRoot(
             Modifier.fillMaxSize().glassSource().verticalScroll(rememberScrollState())
                 .padding(top = SettingsGrid.sheetTop + SettingsGrid.navBarH + SettingsGrid.rootTop).iosBottomSafeArea(),
         ) {
+            // First, seen as Settings opens (X: @KoKoQwQ46).
+            if (app.api != null) IosSection {
+                Labeled("Quota left", "", disclosure = true) { push(SettingsPage.QUOTA) }
+                Labeled("Usage", "", separator = false, disclosure = true) { push(SettingsPage.USAGE) }
+            }
+
             IosSection(
                 header = if (pairings.size > 1) "Your devices" else "Your device",
                 footer = if (pairings.size > 1) "Notifications arrive from all of them; tapping one opens its device." else null,
@@ -384,8 +390,6 @@ private fun SettingsRoot(
                     }
                     Labeled("Bots & Rooms", summary, separator = app.api != null, disclosure = true) { push(SettingsPage.BOTS) }
                 }
-                if (app.api != null) Labeled("Quota left", "", disclosure = true) { push(SettingsPage.QUOTA) }
-                if (app.api != null) Labeled("Usage", "", disclosure = true) { push(SettingsPage.USAGE) }
                 if (app.api != null) {
                     val sharedCount = me.yetone.alma.chat.CardShareStore.sharesFor(app.pairing?.id).size
                     Labeled("Shared web pages", if (sharedCount > 0) "$sharedCount" else "", Sys.secondaryLabel, disclosure = true) {
