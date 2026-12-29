@@ -1081,10 +1081,31 @@ object HerdrMedia {
     val extensions = setOf("png", "jpg", "jpeg", "gif", "webp", "heic")
 
     /** What RemoteImage fetches for an image the chat refers to: the
-     *  backend's own `/api/herdr/image/…` URL, or a file on the Mac. */
-    fun url(ref: String): String {
+     *  backend's own `/api/herdr/image/…` URL, or a file on the computer the
+     *  chat runs on. [machine] is that computer as herdr-core names it, null
+     *  for the one the phone is connected to (postmortem/798). */
+    fun url(ref: String, machine: String?): String {
         if (ref.startsWith("/api/")) return ref
+        if (!machine.isNullOrEmpty() && ref.startsWith("/")) {
+            return "/api/herdr/machine/read?machine=" + queryEncode(machine) + "&path=" + queryEncode(ref)
+        }
         return "/api/herdr/file?path=" + queryEncode(ref)
+    }
+
+    /** What to show when the chat's computer has no such picture: one sent
+     *  from a phone before uploads went there is still on the computer the
+     *  phone was connected to. Only for uploads: any other file of the same
+     *  path there is another picture. */
+    fun fallback(ref: String, machine: String?): List<String> {
+        val far = url(ref, machine)
+        val near = url(ref, null)
+        return if (far != near && "/alma/herdr/uploads/" in ref) listOf(near) else emptyList()
+    }
+
+    /** Where a file for a chat goes: [machine] as in [url]. */
+    fun uploadPath(query: List<Pair<String, String>>, machine: String?): String {
+        val all = if (machine.isNullOrEmpty()) query else query + ("machine" to machine)
+        return "/api/herdr/upload" + if (all.isEmpty()) "" else all.joinToString("&", "?") { (k, v) -> k + "=" + queryEncode(v) }
     }
 
     private val imagePattern = Regex(
