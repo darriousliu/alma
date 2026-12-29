@@ -338,6 +338,9 @@ fun ChatView(
                     MenuItem("No project", "tray", checked = current == null) { pick(null) },
             ))
         }
+        ToolModes.of(app, model)?.let { mode ->
+            add(MenuItem("Permission mode", mode.symbol, enabled = app.status.isOnline, subtitle = mode.label, children = ToolModes.rows(app, model, mode)))
+        }
         if (app.settings.shows(Feature.ScheduledSend)) add(MenuItem("Schedule a Send…", "clock", enabled = app.status.isOnline && model.thread != null) { scheduleShown = true })
         val exportChat: (Boolean) -> Unit = { full ->
             Haptics.impact(Haptics.Impact.Light)
@@ -489,6 +492,7 @@ fun ChatView(
     // own words (postmortem 436).
     val messages = if (imChat || personalChat) model.messages else model.shape.messages
     val imRows = remember(messages, imChat, botRoom != null) { if (imChat) BotIMChat.rows(messages, room = botRoom != null) else emptyList() }
+    ToolModeRefresh(app, model)
     // The composer's More menu asks for these when it opens. One lambda for
     // the page's life, reading the latest chatMenu: a list or a fresh lambda
     // passed each time the chat redid itself redid the whole composer too

@@ -1924,6 +1924,7 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
                     },
                     lead,
                 )
+                ComposerPermissionButton(app, model, lead)
                 if (currentModel?.reasoning == true) {
                     ComposerEffortButton(modelLevels(currentModel), effort, { level ->
                         app.updateReasoningEffort(level)

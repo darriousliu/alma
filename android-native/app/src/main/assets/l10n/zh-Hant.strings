@@ -1983,3 +1983,6 @@
 "The conversation was deleted" = "目標對話已被刪除";
 "Couldn't send the reply" = "無法傳送這則回覆";
 "Sending…" = "正在傳送…";
+"Tools ask before they run" = "工具執行前先問你";
+"Only dangerous commands ask" = "只有危險指令才問你";
+"Nothing asks in this chat" = "這個對話裡不再詢問";

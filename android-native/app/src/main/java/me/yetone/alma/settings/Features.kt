@@ -28,6 +28,7 @@ enum class Feature(val id: String, private val title: String) {
     Legion("legion", ""),
     Quota("quota", "Quota left"),
     Goals("goals", "Goals & Loops"),
+    PermissionMode("permissionMode", "Permission mode"),
     ScheduledSend("scheduledSend", "Schedule a Send"),
     PromptOptimize("promptOptimize", "Optimize prompt"),
     SideChat("sideChat", "Side Chat"),
@@ -44,7 +45,7 @@ enum class Feature(val id: String, private val title: String) {
     companion object {
         val groups = listOf(
             "Lists" to listOf(Bots, Boards, Legion, Quota),
-            "Chat" to listOf(Goals, ScheduledSend, PromptOptimize, SideChat, Ship),
+            "Chat" to listOf(Goals, PermissionMode, ScheduledSend, PromptOptimize, SideChat, Ship),
             "Tools" to listOf(Git, Terminal, Browser, Outputs, Simulator),
         )
 

@@ -85,6 +85,8 @@ sealed class HandoffEvent {
     data object Connected : HandoffEvent()
     data class Show(val request: JsonValue) : HandoffEvent()
     data class Resolved(val requestId: String) : HandoffEvent()
+    /** A chat's permission mode changed (chat/ToolModes.kt). */
+    data class Mode(val threadId: String, val mode: String) : HandoffEvent()
 }
 
 /** The pending questions (or tool approvals) on the computer; reconnects, and each (re)connect is followed by a fresh GET. */
@@ -133,6 +135,7 @@ class HandoffSocket(private val backend: Backend, private val path: String) {
                     when (json["type"]?.string) {
                         "show" -> json["request"]?.let { bus.publish(HandoffEvent.Show(it)) }
                         "resolved" -> json["decision"]?.get("requestId")?.string?.let { bus.publish(HandoffEvent.Resolved(it)) }
+                        "mode" -> bus.publish(HandoffEvent.Mode(json["threadId"]?.string ?: continue, json["mode"]?.string ?: continue))
                     }
                 }
                 socket = null

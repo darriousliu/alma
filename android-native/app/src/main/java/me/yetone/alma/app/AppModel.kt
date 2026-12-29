@@ -126,6 +126,8 @@ class AppModel private constructor(
     private var approvalJob: Job? = null
     /** Tool calls (a Bash command, say) waiting on the user's OK, newest last. */
     var pendingApprovals by mutableStateOf<List<PendingApproval>>(emptyList()); private set
+    /** What Alma's own chats may do without asking. */
+    val toolModes = me.yetone.alma.chat.ToolModes()
     var agents by mutableStateOf<AgentsModel?>(null); private set
     /** The agents on every other paired computer, kept connected beside the
      *  one on screen: the agents page lists them all together, and each
@@ -780,6 +782,7 @@ class AppModel private constructor(
         approvalSocket = null
         pendingQuestions = emptyList()
         pendingApprovals = emptyList()
+        toolModes.clear()
         return CoroutineScope(Dispatchers.IO).launch {
             runCatching { s?.stop() }
             runCatching { q?.stop() }
@@ -2788,6 +2791,7 @@ class AppModel private constructor(
                 pendingQuestions = list
             }
             is HandoffEvent.Resolved -> pendingQuestions = pendingQuestions.filter { it.requestId != e.requestId }
+            is HandoffEvent.Mode -> {}
         }
     }
 
@@ -2841,9 +2845,13 @@ class AppModel private constructor(
         return me.yetone.alma.chat.composerApprovals(pendingApprovals, threadId) { t -> t in runThreads || threads.any { it.id == t && it.isBackgroundRun } }
     }
 
-    private fun handleApproval(e: HandoffEvent) {
+    @androidx.annotation.VisibleForTesting
+    internal fun handleApproval(e: HandoffEvent) {
         when (e) {
-            is HandoffEvent.Connected -> scope.launch { refreshPendingApprovals() }
+            is HandoffEvent.Connected -> {
+                scope.launch { refreshPendingApprovals() }
+                toolModes.connected()
+            }
             is HandoffEvent.Show -> {
                 val a = PendingApproval.from(e.request) ?: return
                 val list = pendingApprovals.toMutableList()
@@ -2855,6 +2863,7 @@ class AppModel private constructor(
                 PushCenter.removeApproval(e.requestId)
                 pendingApprovals = pendingApprovals.filter { it.requestId != e.requestId }
             }
+            is HandoffEvent.Mode -> me.yetone.alma.chat.ToolMode.of(e.mode)?.let { toolModes.heard(e.threadId, it) }
         }
     }
 

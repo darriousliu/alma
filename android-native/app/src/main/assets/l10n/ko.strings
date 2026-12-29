@@ -1744,6 +1744,10 @@
 "lead.sort.recent" = "최근 활동순";
 "lead.archived" = "아카이브됨 (%lld)";
 "lead.unarchive" = "아카이브 해제";
+"lead.delete" = "삭제…";
+"lead.delete.title" = "%@ 항목을 삭제할까요?";
+"lead.delete.alma" = "이 채팅을 최근 삭제된 항목으로 옮겨요. 30일 안에 복원할 수 있어요.";
+"lead.delete.agent" = "에이전트가 종료되고, 아카이브와 지난 세션을 포함해 Alma에서 이 채팅이 사라져요.";
 "lead.failed" = "lead를 변경하지 못했어요";
 "lead.unsupported" = "이 컴퓨터의 Alma에는 아직 Lead가 없어요. 업데이트한 뒤 다시 시도해 주세요.";
 "lead.goal" = "Goal";
@@ -2619,3 +2623,6 @@
 "The conversation was deleted" = "대화가 삭제되었어요";
 "Couldn't send the reply" = "답변을 보내지 못했어요";
 "Sending…" = "보내는 중…";
+"Tools ask before they run" = "도구를 실행하기 전에 묻습니다";
+"Only dangerous commands ask" = "위험한 명령만 묻습니다";
+"Nothing asks in this chat" = "이 대화에서는 묻지 않습니다";
