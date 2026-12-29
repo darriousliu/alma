@@ -2780,17 +2780,51 @@ class AppModel private constructor(
 
     fun pendingQuestions(threadId: String) = pendingQuestions.filter { it.threadId == threadId }
 
-    private fun handleQuestion(e: HandoffEvent) {
+    /** What the chat [threadId] shows over its composer to answer: all it
+     *  waits on, and in the [personal] chat what Alma's background runs ask. */
+    fun composerQuestions(threadId: String, personal: Boolean): List<PendingQuestion> = composerAsks(pendingQuestions, threadId, personal)
+
+    private fun <T : me.yetone.alma.networking.AsksInChat> composerAsks(all: List<T>, threadId: String, personal: Boolean): List<T> {
+        if (all.isEmpty()) return emptyList()
+        if (!personal) return me.yetone.alma.chat.composerApprovals(all, threadId)
+        val runThreads = personalRuns.byThread.keys
+        return me.yetone.alma.chat.composerApprovals(all, threadId) { t -> t in runThreads || threads.any { it.id == t && it.isBackgroundRun } }
+    }
+
+    private val questionDrafts = HashMap<String, List<QuestionAnswer>>()
+    private val questionRefresh = me.yetone.alma.networking.PendingRefresh<PendingQuestion> { it.requestId }
+    private val approvalRefresh = me.yetone.alma.networking.PendingRefresh<PendingApproval> { it.requestId }
+
+    /** The answers begun for a question, one for each it asks. */
+    fun questionDraft(q: PendingQuestion): List<QuestionAnswer> =
+        questionDrafts[q.requestId]?.takeIf { it.size == q.questions.size } ?: q.questions.map { QuestionAnswer() }
+
+    /** Kept until the question is over: leaving the chat, a lost link or a
+     *  send that failed takes nothing away. */
+    fun keepQuestionDraft(answers: List<QuestionAnswer>, requestId: String) {
+        if (answers.any { it.isAnswered }) questionDrafts[requestId] = answers else questionDrafts.remove(requestId)
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun seedQuestionsForTesting(list: List<PendingQuestion>) { pendingQuestions = list }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun handleQuestion(e: HandoffEvent) {
         when (e) {
             is HandoffEvent.Connected -> scope.launch { refreshPendingQuestions() }
             is HandoffEvent.Show -> {
                 val question = PendingQuestion.from(e.request) ?: return
+                questionRefresh.shown(question)
                 val list = pendingQuestions.toMutableList()
                 val i = list.indexOfFirst { it.requestId == question.requestId }
                 if (i >= 0) list[i] = question else { list.add(question); PushCenter.noteQuestion(this, question) }
                 pendingQuestions = list
             }
-            is HandoffEvent.Resolved -> pendingQuestions = pendingQuestions.filter { it.requestId != e.requestId }
+            is HandoffEvent.Resolved -> {
+                questionRefresh.resolved(e.requestId)
+                pendingQuestions = pendingQuestions.filter { it.requestId != e.requestId }
+                questionDrafts.remove(e.requestId)
+            }
             is HandoffEvent.Mode -> {}
         }
     }
@@ -2798,15 +2832,19 @@ class AppModel private constructor(
     /** What waits for an answer, asked again: a card that came while the
      *  phone slept or its socket was down is there when the chat opens. */
     private fun refreshPending() {
-        scope.launch {
-            refreshPendingApprovals()
-            refreshPendingQuestions()
-        }
+        // Each on its own: a list that takes a few tries doesn't hold up the other.
+        scope.launch { refreshPendingApprovals() }
+        scope.launch { refreshPendingQuestions() }
     }
 
     private suspend fun refreshPendingQuestions() {
-        val api = api ?: return
-        runCatching { api.pendingQuestions() }.getOrNull()?.let { if (this.api === api) pendingQuestions = it }
+        questionRefresh.run(ask = {
+            val api = api
+            api?.let { runCatching { it.pendingQuestions() }.getOrNull() }?.takeIf { this.api === api }
+        }) { list ->
+            pendingQuestions = list
+            questionDrafts.keys.retainAll(list.mapTo(HashSet()) { it.requestId })
+        }
     }
 
     suspend fun answerQuestion(q: PendingQuestion, answers: List<QuestionAnswer>?) {
@@ -2820,9 +2858,9 @@ class AppModel private constructor(
             if (this.api === api && pendingQuestions.none { it.requestId == q.requestId }) {
                 pendingQuestions = pendingQuestions + q
             }
-            refreshPendingQuestions()
+            scope.launch { refreshPendingQuestions() }
         } else if (res.getOrNull() != true) {
-            refreshPendingQuestions()
+            scope.launch { refreshPendingQuestions() }
         }
     }
 
@@ -2838,12 +2876,7 @@ class AppModel private constructor(
     /** What the chat [threadId] shows over its composer to Allow or Deny:
      *  all it waits on, and in the [personal] chat what Alma's background
      *  runs wait on too (Discord: fan). */
-    fun composerApprovals(threadId: String, personal: Boolean): List<PendingApproval> {
-        if (pendingApprovals.isEmpty()) return emptyList()
-        if (!personal) return me.yetone.alma.chat.composerApprovals(pendingApprovals, threadId)
-        val runThreads = personalRuns.byThread.keys
-        return me.yetone.alma.chat.composerApprovals(pendingApprovals, threadId) { t -> t in runThreads || threads.any { it.id == t && it.isBackgroundRun } }
-    }
+    fun composerApprovals(threadId: String, personal: Boolean): List<PendingApproval> = composerAsks(pendingApprovals, threadId, personal)
 
     @androidx.annotation.VisibleForTesting
     internal fun handleApproval(e: HandoffEvent) {
@@ -2854,12 +2887,14 @@ class AppModel private constructor(
             }
             is HandoffEvent.Show -> {
                 val a = PendingApproval.from(e.request) ?: return
+                approvalRefresh.shown(a)
                 val list = pendingApprovals.toMutableList()
                 val i = list.indexOfFirst { it.requestId == a.requestId }
                 if (i >= 0) list[i] = a else { list.add(a); PushCenter.noteApproval(this, a) }
                 pendingApprovals = list
             }
             is HandoffEvent.Resolved -> {
+                approvalRefresh.resolved(e.requestId)
                 PushCenter.removeApproval(e.requestId)
                 pendingApprovals = pendingApprovals.filter { it.requestId != e.requestId }
             }
@@ -2868,8 +2903,10 @@ class AppModel private constructor(
     }
 
     private suspend fun refreshPendingApprovals() {
-        val api = api ?: return
-        runCatching { api.pendingApprovals() }.getOrNull()?.let { if (this.api === api) pendingApprovals = it }
+        approvalRefresh.run(ask = {
+            val api = api
+            api?.let { runCatching { it.pendingApprovals() }.getOrNull() }?.takeIf { this.api === api }
+        }) { pendingApprovals = it }
     }
 
     /** "Run every tool without asking from now on": commits optimistically at

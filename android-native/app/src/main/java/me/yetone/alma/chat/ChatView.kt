@@ -1514,6 +1514,8 @@ fun ChatView(
                     }
                     // What this chat waits on, to Allow or Deny (Discord: fan).
                     ComposerApprovals(model.threadId, personalChat, Modifier.padding(start = Theme.Spacing.gutter, end = Theme.Spacing.gutter, bottom = 8.dp))
+                    // And what it asks.
+                    ComposerQuestions(model.threadId, personalChat, topPad, Modifier.weight(1f, fill = false))
                     ComposerView(model, more = composerMore)
                 }
             }
