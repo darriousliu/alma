@@ -1582,14 +1582,15 @@ internal fun BoardSettingsSheet(
             put("worktrees", worktrees)
             if (worktreeBase.isNotBlank() || board != null) put("worktreeBase", worktreeBase.trim())
             val vCmd = verifyCmd.trim()
-            if (vCmd.isNotEmpty()) {
-                val mName = metricName.trim()
-                val mSpec = if (mName.isNotEmpty()) BoardMetricSpec(name = mName, target = metricTarget.trim().toDoubleOrNull()) else null
+            val mName = metricName.trim()
+            val mSpec = if (mName.isNotEmpty()) BoardMetricSpec(name = mName, target = metricTarget.trim().toDoubleOrNull()) else null
+            if (vCmd.isNotEmpty() || reviewGate || mSpec != null) {
                 put("verify", BoardVerifySpec(command = vCmd, metric = mSpec, reviewGateEnabled = reviewGate).toMap())
-                put("autopilot", BoardAutopilotPolicy(enabled = autopilotOn, keepOrRevert = if (keepOrRevert) true else null, tracksCount = tracksCount).toMap())
             } else if (board?.verify != null) {
                 put("verify", null)
-                put("autopilot", mapOf("enabled" to false))
+            }
+            if (autopilotOn || board?.autopilot != null) {
+                put("autopilot", BoardAutopilotPolicy(enabled = autopilotOn, keepOrRevert = if (keepOrRevert) true else null, tracksCount = tracksCount).toMap())
             }
             // The server finds the folder; send it only when it means something:
             // on for a new board, changed for an existing one.
@@ -1662,45 +1663,45 @@ internal fun BoardSettingsSheet(
                         FormField(worktreeBase, { worktreeBase = it }, "origin/main", monospaced = true)
                     }
                 }
-                IosRow(separator = verifyCmd.isNotBlank() || hasPlace || remote != null || projectRow) {
-                    T("Verify", IosFont.body, Theme.Text.primary)
-                    Spacer(Modifier.width(16.dp))
-                    FormField(verifyCmd, { verifyCmd = it }, "go test ./...", monospaced = true)
+                IosRow(separator = autopilotOn || hasPlace || remote != null || projectRow) {
+                    T("Autopilot (AI auto-verifies)", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
+                    Spacer(Modifier.width(10.dp))
+                    IosToggle(autopilotOn, { autopilotOn = it })
                 }
-                if (verifyCmd.isNotBlank()) {
-                    IosRow(separator = autopilotOn || hasPlace || remote != null || projectRow) {
-                        T("Autopilot", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
+                if (autopilotOn) {
+                    IosRow(separator = true) {
+                        T("Keep improvements, undo regressions", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
                         Spacer(Modifier.width(10.dp))
-                        IosToggle(autopilotOn, { autopilotOn = it })
+                        IosToggle(keepOrRevert, { keepOrRevert = it })
                     }
-                    if (autopilotOn) {
-                        IosRow(separator = true) {
+                    IosRow(separator = true) {
+                        T("Independent code review", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
+                        Spacer(Modifier.width(10.dp))
+                        IosToggle(reviewGate, { reviewGate = it })
+                    }
+                    IosRow(separator = true) {
+                        T("Parallel branches", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
+                        Raw("$tracksCount", IosFont.body.copy(fontFeatureSettings = "tnum"), Theme.Text.secondary)
+                        Spacer(Modifier.width(10.dp))
+                        CountStepper(tracksCount, 1, 8) { tracksCount = it }
+                    }
+                    IosRow(separator = verifyCmd.isNotBlank() || hasPlace || remote != null || projectRow) {
+                        T("Verify", IosFont.body, Theme.Text.primary)
+                        Spacer(Modifier.width(16.dp))
+                        FormField(verifyCmd, { verifyCmd = it }, "Auto (AI)", monospaced = true)
+                    }
+                    if (verifyCmd.isNotBlank()) {
+                        IosRow(separator = metricName.isNotBlank() || hasPlace || remote != null || projectRow) {
                             T("Metric", IosFont.body, Theme.Text.primary)
                             Spacer(Modifier.width(16.dp))
-                            FormField(metricName, { metricName = it }, "val_bpb / ns/op", monospaced = true)
+                            FormField(metricName, { metricName = it }, "p99_ms / ns/op", monospaced = true)
                         }
                         if (metricName.isNotBlank()) {
-                            IosRow(separator = true) {
+                            IosRow(separator = hasPlace || remote != null || projectRow) {
                                 T("Target", IosFont.body, Theme.Text.primary)
                                 Spacer(Modifier.width(16.dp))
-                                FormField(metricTarget, { metricTarget = it }, "0.95", monospaced = true)
+                                FormField(metricTarget, { metricTarget = it }, "40", monospaced = true)
                             }
-                        }
-                        IosRow(separator = true) {
-                            T("Keep improvements, undo regressions", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
-                            Spacer(Modifier.width(10.dp))
-                            IosToggle(keepOrRevert, { keepOrRevert = it })
-                        }
-                        IosRow(separator = true) {
-                            T("Zero-context review gate", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
-                            Spacer(Modifier.width(10.dp))
-                            IosToggle(reviewGate, { reviewGate = it })
-                        }
-                        IosRow(separator = hasPlace || remote != null || projectRow) {
-                            T("Parallel tracks", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
-                            Raw("$tracksCount", IosFont.body.copy(fontFeatureSettings = "tnum"), Theme.Text.secondary)
-                            Spacer(Modifier.width(10.dp))
-                            CountStepper(tracksCount, 1, 8) { tracksCount = it }
                         }
                     }
                 }
