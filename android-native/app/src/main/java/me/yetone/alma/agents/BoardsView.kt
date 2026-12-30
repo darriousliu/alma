@@ -889,7 +889,7 @@ private fun CardFace(card: BoardCard, modifier: Modifier, lifted: Boolean) {
         card.runSummary?.let { rs ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 val dotCol = when (rs.status) {
-                    "running", "completed" -> Color(0xFF16A34A)
+                    "running", "completed" -> if (LocalDark.current) Color(0xFF8DB19A) else Color(0xFF62846D)
                     "needs_you" -> Theme.Status.waiting
                     else -> Theme.Text.tertiary
                 }

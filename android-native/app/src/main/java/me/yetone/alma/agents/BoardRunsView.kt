@@ -44,8 +44,10 @@ import me.yetone.alma.support.ErrorText
 import me.yetone.alma.support.Haptics
 import java.util.Locale
 
-private val KeptGreen = Color(0xFF16A34A)
-private val KeptGreenDark = Color(0xFF22C55E)
+private val KeptGreen = Color(0xFF62846D)
+private val KeptGreenDark = Color(0xFF8DB19A)
+private val BadRose = Color(0xFF9B6E6A)
+private val BadRoseDark = Color(0xFFBE9392)
 
 private enum class RunTab(val label: String) {
     Trying("Trying"), Kept("Kept"), Next("Next")
@@ -523,9 +525,18 @@ private fun ProgressCurveCanvas(
 
 @Composable
 private fun BoardAttemptDiffSheet(detail: BoardAttemptDetail, keptColor: Color, onDismiss: () -> Unit) {
+    val badColor = if (LocalDark.current) BadRoseDark else BadRose
+    val statusTitle = when (detail.attempt.status) {
+        "kept" -> "Kept"
+        "undone" -> "Undone"
+        "baseline" -> "Baseline"
+        "crash" -> "Failed"
+        "rejected" -> "Rejected"
+        else -> detail.attempt.status
+    }
     IosSheet(onDismiss, background = Theme.Surface.grouped, medium = false) {
         NavBar(
-            title = { NavTitle("#${detail.attempt.seq} · ${detail.attempt.status.uppercase()}") },
+            title = { NavTitle("#${detail.attempt.seq} · $statusTitle") },
             trailing = { NavTextButton("Done", weight = FontWeight.SemiBold) { onDismiss() } },
         )
         Column(
@@ -538,16 +549,29 @@ private fun BoardAttemptDiffSheet(detail: BoardAttemptDetail, keptColor: Color, 
                 SelectionContainer {
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Theme.Surface.card)
-                            .horizontalScroll(rememberScrollState()).padding(10.dp),
+                            .horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
                     ) {
-                        for (line in detail.diff.lineSequence().take(400)) {
+                        for (rawLine in detail.diff.lineSequence().take(400)) {
+                            val line = rawLine.replace("\t", "    ")
                             val col = when {
                                 line.startsWith("+") && !line.startsWith("+++") -> keptColor
-                                line.startsWith("-") && !line.startsWith("---") -> Sys.red
+                                line.startsWith("-") && !line.startsWith("---") -> badColor
                                 line.startsWith("@@") -> Theme.Text.secondary
                                 else -> Theme.Text.primary
                             }
-                            Text(line, color = col, style = IosFont.caption.monospaced, softWrap = false)
+                            val bg = when {
+                                line.startsWith("+") && !line.startsWith("+++") -> keptColor.copy(alpha = 0.12f)
+                                line.startsWith("-") && !line.startsWith("---") -> badColor.copy(alpha = 0.12f)
+                                line.startsWith("@@") -> Theme.Text.primary.copy(alpha = 0.04f)
+                                else -> Color.Transparent
+                            }
+                            Text(
+                                line,
+                                color = col,
+                                style = IosFont.caption.monospaced,
+                                softWrap = false,
+                                modifier = Modifier.fillMaxWidth().background(bg).padding(horizontal = 10.dp, vertical = 1.dp),
+                            )
                         }
                     }
                 }
@@ -556,7 +580,7 @@ private fun BoardAttemptDiffSheet(detail: BoardAttemptDetail, keptColor: Color, 
                 T("Verification Output", IosFont.caption.semibold, Theme.Text.secondary)
                 SelectionContainer {
                     Text(
-                        detail.log,
+                        detail.log.replace("\t", "    "),
                         color = Theme.Text.secondary,
                         style = IosFont.caption.monospaced,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Theme.Surface.card).padding(10.dp),
@@ -585,8 +609,8 @@ private fun runStatusLabel(status: String): String = when (status) {
 }
 
 private fun attemptTileColor(status: String, keptColor: Color): Color = when (status) {
-    "kept" -> keptColor.copy(alpha = 0.88f)
-    "baseline" -> Color.Gray.copy(alpha = 0.55f)
-    "crash", "rejected" -> Color(0xFFEF4444).copy(alpha = 0.55f)
-    else -> Color.Gray.copy(alpha = 0.22f)
+    "kept" -> keptColor.copy(alpha = 0.85f)
+    "baseline" -> Color.Gray.copy(alpha = 0.45f)
+    "crash", "rejected" -> BadRose.copy(alpha = 0.65f)
+    else -> Color.Gray.copy(alpha = 0.18f)
 }
