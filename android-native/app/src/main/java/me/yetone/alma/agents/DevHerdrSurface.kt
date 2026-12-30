@@ -4,7 +4,7 @@
 // (t1, p1, w1…) over other work; one ending in "!" doesn't answer, its last
 // state kept. ALMA_DEV_HERDR_GROUP=1 lists by workspace;
 // ALMA_DEV_HERDR_COMPUTER=<pairing id> filters to one computer;
-// ALMA_DEV_HERDR_STYLE=chips|cards|deck|tree picks the workspace style.
+// ALMA_DEV_HERDR_STYLE=title|chips|cards|deck|tree picks the workspace style.
 // ALMA_DEV_HERDR_AGYCRON=1 adds an idle agy chat with a cron job waiting
 // (its loop mark). ALMA_DEV_HERDR_SPLIT=1 shows the app's own home (on a
 // tablet the split view, ALMA_DEV_PANE opening a page beside the list).
@@ -56,11 +56,13 @@ fun DevHerdrSurface(app: AppModel) {
     remember {
         Defaults.set("agents.groupByWorkspace", DevFlags.env("ALMA_DEV_HERDR_GROUP") == "1")
         Defaults.set("agents.computer", DevFlags.env("ALMA_DEV_HERDR_COMPUTER") ?: "")
-        Defaults.set("agents.workspaceStyle", DevFlags.env("ALMA_DEV_HERDR_STYLE") ?: "chips")
+        Defaults.set("agents.workspaceStyle", DevFlags.env("ALMA_DEV_HERDR_STYLE") ?: WorkspaceStyle.Title.raw)
         val scope = CoroutineScope(Dispatchers.Main)
         val here = AgentsModel(DevHerdrFixture.Offline("Mac mini"), scope)
         here.devShow(DevHerdrFixture.here())
         if (DevHerdrEcho.on) DevHerdrEcho.onStatus = { here.devShow(DevHerdrFixture.here()) }
+        // ALMA_DEV_HERDR_ARCHIVED=<n>: that many chats are archived.
+        DevFlags.env("ALMA_DEV_HERDR_ARCHIVED")?.toIntOrNull()?.let { here.devArchived(it) }
         // Each chat's work against origin/main: uncommitted, 3 commits
         // ahead, merged, 1 ahead. ALMA_DEV_HERDR_LANDED=none: no marks.
         if (DevFlags.env("ALMA_DEV_HERDR_LANDED") != "none") {

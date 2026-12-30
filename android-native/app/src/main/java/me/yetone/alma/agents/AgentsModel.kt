@@ -2177,6 +2177,8 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
     /** The archived page is on screen: a change on the computer reloads it. */
     var archiveShown = false
 
+    internal fun devArchived(n: Int) { archivedCount = n }
+
     private fun takeArchivedCount(n: Int) {
         archivedCount = n
         if (archiveShown) scope.launch { runCatching { loadArchive() } }
