@@ -149,6 +149,13 @@ private fun ScreenFullBody(live: ScreenLiveModel, onClose: () -> Unit) {
     /** The keys bar floats over the page's bottom, the picture keeping its
      *  size under it: fitting the phone, or with the panel above it. */
     val barFloats = fits || panelOn
+    /** Before the first picture, the page works out the room its stage
+     *  will tell the Mac (the first socket asks with it): fitting the
+     *  phone, flat, nothing under the picture. Not for the trackpad or
+     *  the panel under it (mouse mode upright), whose room waits on the
+     *  keys bar: the room remembered for this window asks then. */
+    val firstRoom = ScreenFitPhone.on && flat && !live.hasPicture &&
+        !(ScreenPointerMode.mouse && !landscape && (ScreenPointerMode.pad || (ScreenPointerMode.keysPad && showsKeys)))
     LaunchedEffect(flat) { if (!flat) live.fullBarShown = false }
 
     DisposableEffect(live) {
@@ -552,13 +559,13 @@ private fun ScreenFullBody(live: ScreenLiveModel, onClose: () -> Unit) {
             // or Dock (iOS photo, a Duo half folded, 2026-11-30).
             Box(Modifier.fillMaxWidth().then(
                 if (split != null) Modifier.padding(top = split.pictureTop.dp).height(split.pictureHeight.dp)
-                else if (fits) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).fillMaxSize()
+                else if (fits || firstRoom) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).fillMaxSize()
                 else Modifier.fillMaxSize(),
             )) {
                 // The page's room, the keyboard down: the shape the Mac is
                 // asked for (a split's picture is its own room).
                 ScreenContent(
-                    live, zoom, restHeight = if (split == null) steadyHeight else null,
+                    live, zoom, restHeight = if (split == null) steadyHeight else null, firstRoom = firstRoom,
                     coverTop = if (barFloats && flat && live.bound && showsKeys) rowTop else null,
                 ) { zoom = it }
                 // The window orb: on the whole desktop of a computer that
