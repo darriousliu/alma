@@ -1534,6 +1534,7 @@ internal fun BoardSettingsSheet(
     // Board Autopilot & deterministic verification
     var worktrees by remember { mutableStateOf(board?.worktrees ?: false) }
     var worktreeBase by remember { mutableStateOf(board?.worktreeBase ?: "") }
+    var verifyGoal by remember { mutableStateOf(board?.verify?.goal ?: "") }
     var verifyCmd by remember { mutableStateOf(board?.verify?.command ?: "") }
     var autopilotOn by remember { mutableStateOf(board?.autopilot?.enabled ?: false) }
     var metricName by remember { mutableStateOf(board?.verify?.metric?.name ?: "") }
@@ -1581,11 +1582,12 @@ internal fun BoardSettingsSheet(
             put("follow", follow)
             put("worktrees", worktrees)
             if (worktreeBase.isNotBlank() || board != null) put("worktreeBase", worktreeBase.trim())
+            val vGoal = verifyGoal.trim()
             val vCmd = verifyCmd.trim()
             val mName = metricName.trim()
             val mSpec = if (mName.isNotEmpty()) BoardMetricSpec(name = mName, target = metricTarget.trim().toDoubleOrNull()) else null
-            if (vCmd.isNotEmpty() || reviewGate || mSpec != null) {
-                put("verify", BoardVerifySpec(command = vCmd, metric = mSpec, reviewGateEnabled = reviewGate).toMap())
+            if (vGoal.isNotEmpty() || vCmd.isNotEmpty() || reviewGate || mSpec != null) {
+                put("verify", BoardVerifySpec(goal = vGoal, command = vCmd, metric = mSpec, reviewGateEnabled = reviewGate).toMap())
             } else if (board?.verify != null) {
                 put("verify", null)
             }
@@ -1684,6 +1686,11 @@ internal fun BoardSettingsSheet(
                         Raw("$tracksCount", IosFont.body.copy(fontFeatureSettings = "tnum"), Theme.Text.secondary)
                         Spacer(Modifier.width(10.dp))
                         CountStepper(tracksCount, 1, 8) { tracksCount = it }
+                    }
+                    IosRow(separator = true) {
+                        T("Criteria", IosFont.body, Theme.Text.primary)
+                        Spacer(Modifier.width(16.dp))
+                        FormField(verifyGoal, { verifyGoal = it }, "Describe what counts as passing")
                     }
                     IosRow(separator = verifyCmd.isNotBlank() || hasPlace || remote != null || projectRow) {
                         T("Verify", IosFont.body, Theme.Text.primary)
