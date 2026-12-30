@@ -312,7 +312,7 @@ class ThreadModel private constructor(
         /** A refetch of a loaded chat: the rows before it are held. */
         const val RESYNC_TAIL = 40
         /** A refetch for a delta gap: only the streamed reply is needed. */
-        const val GAP_TAIL = 4
+        const val GAP_TAIL = TAIL_PAGE
         /** Deltas for a row never added, past which it is fetched (as [DeltaAccumulator.isStalled]). */
         const val EARLY_DELTAS_FETCH = 20
         private const val DELTA_COALESCE_MS = 33L
@@ -902,11 +902,22 @@ class ThreadModel private constructor(
         if (compaction == null) updateCompaction(Compaction.Running)
     }
 
-    /** The server's connect-time `generating_snapshot`, which lists the threads still compacting. */
+    /** The server's connect-time `generating_snapshot`, which lists the threads still generating / compacting. */
     fun applyGeneratingSnapshot(data: JsonValue) {
         data["ids"]?.array?.let { ids ->
             val on = ids.any { it.string == threadId }
-            if (!on) retryStatus = null
+            if (on) {
+                setGeneratingLive(true)
+            } else if (isGenerating) {
+                if (ownSendInFlight) {
+                    Log.chat.info("snapshot says $threadId idle; keeping generating for a send in flight")
+                } else {
+                    Log.chat.info("snapshot says $threadId idle; ending the turn missed while the link was down")
+                    endTurnFromSync()
+                }
+            } else {
+                retryStatus = null
+            }
         }
         val compacting = CompactionHeal.snapshotSaysCompacting(data, threadId) ?: return
         if (compacting) {
@@ -915,6 +926,25 @@ class ThreadModel private constructor(
             Log.chat.info("compaction $threadId: snapshot says idle; clearing")
             updateCompaction(null)
         }
+    }
+
+    private val ownSendInFlight: Boolean get() = unacked.isNotEmpty()
+    private var generatingChangedAt: Instant? = null
+    private var optimisticSeq = 0L
+
+    private fun endTurnFromSync() {
+        flushPendingDeltas()
+        val hadHoles = earlyDeltas.isNotEmpty() || accumulators.values.any { it.hasGap }
+        setGeneratingLive(false)
+        retryStatus = null
+        for (id in accumulators.keys.toList()) finalizeStreaming(id)
+        earlyDeltas.clear()
+        gapResyncJob?.cancel()
+        gapResyncJob = null
+        gapResync.resetAll()
+        scheduleCacheSave()
+        if (hadHoles) resync()
+        drainQueue()
     }
 
     fun load() {
@@ -1052,7 +1082,13 @@ class ThreadModel private constructor(
             val flipped = sideFlippedAt
             val now = side
             thread = if (now != null && flipped != null && requestedAt.isBefore(flipped)) t.withMetadata("side", now.record.json) else t
-            isGenerating = t.isGenerating || threadId in app.generatingIds
+            val serverGenerating = t.isGenerating || threadId in app.generatingIds
+            val genChanged = generatingChangedAt
+            if (genChanged == null || !genChanged.isAfter(requestedAt)) {
+                if (serverGenerating || !ownSendInFlight) {
+                    setGeneratingLive(serverGenerating, recordChange = false)
+                }
+            }
             messages = r.messages
             earlierCount = earlier
             takeServerPath(t.activePath, r.activePath)
@@ -1240,7 +1276,7 @@ class ThreadModel private constructor(
         // An edit keeps the reply the original message carried.
         val replyTo = if (replacing == null) replyTo else replyTo ?: editing?.replyTo
         editing = null
-        val optimisticId = if (replacing == null) resendOf ?: "optimistic-${System.currentTimeMillis()}" else null
+        val optimisticId = if (replacing == null) resendOf ?: "optimistic-${System.currentTimeMillis()}-${++optimisticSeq}" else null
         // Not a steer in a bot room: its members think at once, there is no
         // one turn to join, and every one of them reads the message.
         val roomBusy = isGenerating && app.bots.room(threadId) != null
@@ -1748,9 +1784,10 @@ class ThreadModel private constructor(
         lastStreamActivityMs = System.currentTimeMillis()
     }
 
-    private fun setGeneratingLive(on: Boolean) {
+    private fun setGeneratingLive(on: Boolean, recordChange: Boolean = true) {
         val was = isGenerating
         isGenerating = on
+        if (recordChange) generatingChangedAt = Instant.now()
         if (on && !was) {
             lastStreamActivityMs = System.currentTimeMillis()
             streamLivenessJob?.cancel()
@@ -1888,6 +1925,7 @@ class ThreadModel private constructor(
                     noteStreamActivity()
                 }
                 if (!on && reason != "reset") {
+                    val hadHoles = earlyDeltas.isNotEmpty() || accumulators.values.any { it.hasGap }
                     retryStatus = null
                     for (id in accumulators.keys.toList()) finalizeStreaming(id)
                     earlyDeltas.clear()
@@ -1896,6 +1934,7 @@ class ThreadModel private constructor(
                     gapResync.resetAll()
                     turnEndTick += 1
                     scheduleCacheSave()
+                    if (hadHoles) resync()
                     drainQueue()
                 }
             }
@@ -1923,9 +1962,17 @@ class ThreadModel private constructor(
                 if (m.id !in activePath) activePath = activePath + m.id
                 mergeLive(m)
                 if (m.role == MessageRole.Assistant) {
-                    val acc = DeltaAccumulator(m)
-                    earlyDeltas.remove(m.id)?.let { acc.apply(it) }
-                    accumulators[m.id] = acc
+                    val existingAcc = accumulators[m.id]
+                    val acc = if (existingAcc != null) {
+                        existingAcc.reconcile(m, authoritative = false)
+                        earlyDeltas.remove(m.id)?.let { existingAcc.apply(it) }
+                        existingAcc
+                    } else {
+                        DeltaAccumulator(m).also { a ->
+                            earlyDeltas.remove(m.id)?.let { a.apply(it) }
+                            accumulators[m.id] = a
+                        }
+                    }
                     replace(acc.message)
                     if (acc.hasGap) scheduleGapResync(m.id) else gapResync.reset(m.id)
                 }
@@ -2030,14 +2077,16 @@ class ThreadModel private constructor(
             "terminal_created", "terminal_closed" -> workspace.handleTerminalEvent(e)
             "generation_error" -> {
                 flushPendingDeltas()
+                val hadHoles = earlyDeltas.isNotEmpty() || accumulators.values.any { it.hasGap }
                 lastError = e.data["error"]?.string
-                isGenerating = false
+                setGeneratingLive(false)
                 retryStatus = null
                 for (id in accumulators.keys.toList()) finalizeStreaming(id)
                 earlyDeltas.clear()
                 gapResyncJob?.cancel()
                 gapResyncJob = null
                 gapResync.resetAll()
+                if (hadHoles) resync()
                 // After a failed reply, what waits is the reader's to send.
                 if (queued.isNotEmpty()) holdQueue = true
             }
