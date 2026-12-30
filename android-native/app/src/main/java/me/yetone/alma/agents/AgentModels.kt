@@ -372,14 +372,14 @@ data class HerdrPane(
 
     /** Whether the pane can be shown as a chat rather than a screen. */
     val hasChat: Boolean
-        get() = ((sessionAgent == "claude" || sessionAgent == "codex" || sessionAgent == "agy" || sessionAgent == "opencode" || sessionAgent == "grok") && sessionKind == "id") || (sessionAgent == "pi" && sessionKind != null)
+        get() = ((sessionAgent == "claude" || sessionAgent == "codex" || sessionAgent == "agy" || sessionAgent == "opencode" || sessionAgent == "grok" || sessionAgent == "codebuddy") && sessionKind == "id") || (sessionAgent == "pi" && sessionKind != null)
 
     /** Whether the pane opens as a chat: one with a session, or a new one
      *  whose agent keeps chats. Codex names its session only with the
      *  first message, so its new tab starts with an empty chat to write in.
      *  omp (oh-my-pi) keeps pi's session files, and the computer reads it as pi. */
     val opensInChat: Boolean
-        get() = hasChat || agent == "claude" || agent == "codex" || agent == "pi" || agent == "omp" || agent == "agy" || agent == "opencode" || agent == "grok"
+        get() = hasChat || agent == "claude" || agent == "codex" || agent == "pi" || agent == "omp" || agent == "agy" || agent == "opencode" || agent == "grok" || agent == "codebuddy"
 
     /** Whether the terminal title only names the agent ("Claude Code",
      *  pi's "π - folder"), which a row's agent mark already says. */
@@ -1272,7 +1272,10 @@ enum class AgentKind(val raw: String) {
     Agy("agy"),
     /** xAI's Grok Build (its command is grok): its chat is read from its
      *  chat_history.jsonl on the computer. */
-    Grok("grok");
+    Grok("grok"),
+    /** Tencent's CodeBuddy Code: its chat is read from its session file on
+     *  the computer. */
+    CodeBuddy("codebuddy");
 
     val id: String get() = raw
 
@@ -1288,12 +1291,13 @@ enum class AgentKind(val raw: String) {
             Hermes -> "Hermes"
             Agy -> "Antigravity"
             Grok -> "Grok Build"
+            CodeBuddy -> "CodeBuddy Code"
         }
 
     /** Whether Alma shows this agent as a chat with a composer rather than a terminal only. */
     val hasChat: Boolean
         get() = when (this) {
-            Claude, Codex, Pi, Omp, Agy, OpenCode, Grok -> true
+            Claude, Codex, Pi, Omp, Agy, OpenCode, Grok, CodeBuddy -> true
             Amp, Devin, Hermes -> false
         }
 
@@ -1310,6 +1314,7 @@ enum class AgentKind(val raw: String) {
             Hermes -> "Hermes"
             Agy -> "Antigravity"
             Grok -> "Grok"
+            CodeBuddy -> "CodeBuddy"
         }
 
     /** The agent's monochrome mark (an SF-style symbol name AgentGlyph draws). */
@@ -1324,6 +1329,7 @@ enum class AgentKind(val raw: String) {
             Hermes -> "AgentHermes"
             Agy -> "AgentAgy"
             Grok -> "AgentGrok"
+            CodeBuddy -> "AgentCodeBuddy"
         }
 
     /** The template mark, tinted by whoever draws it. */
@@ -1338,6 +1344,7 @@ enum class AgentKind(val raw: String) {
             Hermes -> me.yetone.alma.R.drawable.agent_hermes
             Agy -> me.yetone.alma.R.drawable.agent_agy
             Grok -> me.yetone.alma.R.drawable.agent_grok
+            CodeBuddy -> me.yetone.alma.R.drawable.agent_codebuddy
         }
 
     /** The agent's mark in its own colours, padded to an SF Symbol's size,
@@ -1355,6 +1362,7 @@ enum class AgentKind(val raw: String) {
             // One ink, so they take the menu's text colour (AgentMenuMark).
             Hermes -> me.yetone.alma.R.drawable.agent_hermes
             Grok -> me.yetone.alma.R.drawable.agent_grok
+            CodeBuddy -> me.yetone.alma.R.drawable.agent_codebuddy
         }
 
     companion object {
@@ -1401,4 +1409,4 @@ private val PASTE_PLACEHOLDER = Regex("""(?i)^(?:</?\\?pasted[_ -]?content\b[^>]
  *  `[Pasted text #1 +20 lines]`. It says nothing about the conversation, so
  *  it counts as no title at all. */
 fun isPastePlaceholder(title: String): Boolean = PASTE_PLACEHOLDER.matches(title.trim())
-private val GENERIC_TITLE = Regex("(?i)^(lead mode is (on|off) for this conversation.*|<?lead-report>.*|claude( code)?|codex|pi|omp|agy|antigravity|opencode|amp|devin|hermes|π( - .*)?|zsh|bash|fish|sh|pwsh|powershell|cmd|~.*|/.*|[a-z]:\\\\.*|.*\\.exe( .*)?)$")
+private val GENERIC_TITLE = Regex("(?i)^(lead mode is (on|off) for this conversation.*|<?lead-report>.*|claude( code)?|codex|pi|omp|agy|antigravity|opencode|amp|devin|hermes|codebuddy( code)?|π( - .*)?|zsh|bash|fish|sh|pwsh|powershell|cmd|~.*|/.*|[a-z]:\\\\.*|.*\\.exe( .*)?)$")
