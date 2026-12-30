@@ -172,9 +172,23 @@ import java.nio.ByteBuffer
 import java.util.UUID
 import kotlin.math.abs
 
+/** The pane's workspace as the title shows it: its name after its mark
+ *  (iOS: `AgentPaneView.Space`). */
+internal data class PaneSpace(
+    val title: String,
+    /** The project's own logo, as this computer's Alma found it. */
+    val icon: androidx.compose.ui.graphics.ImageBitmap?,
+    val letter: String,
+) {
+    companion object {
+        fun of(ws: HerdrWorkspace, icons: Map<String, androidx.compose.ui.graphics.ImageBitmap>) =
+            PaneSpace(ws.title, ws.ids.firstNotNullOfOrNull { icons[it] }, spaceLetter(ws.label))
+    }
+}
+
 /** A pane's part of herdr's state that its page shows. */
 private data class PaneHere(
-    val pane: HerdrPane, val name: String, val workspace: String?,
+    val pane: HerdrPane, val name: String, val workspace: PaneSpace?,
     /** The other computer the pane runs on (HerdrWorkspace.machine): its files go there and its pictures are read there (postmortem/798). */
     val machine: String?,
 )
@@ -278,7 +292,9 @@ fun AgentPaneView(paneID: String) {
     // the page hears only of changes to its own part.
     val here by remember(agents, paneID) {
         derivedStateOf {
-            agents?.snapshot?.let { s -> s.pane(paneID)?.let { s.workspace(it.workspaceID).let { ws -> PaneHere(it, s.name(it), ws?.title, ws?.machine) } } }
+            // The logos of the pane's own computer: two computers'
+            // workspaces can have the same id.
+            agents?.snapshot?.let { s -> s.pane(paneID)?.let { s.workspace(it.workspaceID).let { ws -> PaneHere(it, s.name(it), ws?.let { w -> PaneSpace.of(w, agents.workspaceIcons) }, ws?.machine) } } }
         }
     }
     val live = here?.pane
@@ -462,7 +478,7 @@ fun AgentPaneView(paneID: String) {
                                 TitleToken("Reconnecting…") { Spinner(SpinnerSize.mini, Sys.secondaryLabel) }
                             } else {
                                 if (pane.agent != null) TitleToken(pane.agentStatus.label, firm = true) { AgentStatusDot(pane.agentStatus) }
-                                shown(pane)?.workspace?.let { TitleToken(it, "folder.fill") }
+                                shown(pane)?.workspace?.let { ws -> TitleToken(ws.title) { WorkspaceMark(ws.icon, ws.letter) } }
                                 AgentGlyph(pane.agent, size = 10.dp)
                                 pane.effectivePermissionMode?.let { PermissionMark(it) }
                             }

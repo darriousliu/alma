@@ -16,6 +16,8 @@
 // computer's first n steps told (all six: 6), still at it.
 // ALMA_DEV_HERDR_PICK=menu|sheet: an open Claude chat's brain menu (model
 // and level) or model sheet, open.
+// ALMA_DEV_HERDR_ICONS=1: a logo was found in alma's folder (w1); the other
+// workspaces wear their letter.
 // ALMA_DEV_HERDR_DONE=<tab>[,…]: those chats are marked Done, the first one
 // last; =none: the computer is too old to keep any (404).
 // ALMA_DEV_HERDR_LAUNCH=<agent>[:menu|:sheet]: a new chat's page for that
@@ -31,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import me.yetone.alma.app.AppModel
@@ -81,6 +84,7 @@ fun DevHerdrSurface(app: AppModel) {
             here.devGoalLoops(JsonValue.of("ongoing" to JsonValue.of("p5" to JsonValue.of("goal" to null, "loop" to loop))))
         }
         DevHerdrFixture.doneTabs?.let(here::devDone)
+        if (DevFlags.env("ALMA_DEV_HERDR_ICONS") == "1") here.devIcons(mapOf("w1" to DevHerdrFixture.logo()))
         app.devUseAgents(here, asBackend = DevFlags.env("ALMA_DEV_HERDR_RAIL") == "1")
         for ((i, raw) in (DevFlags.env("ALMA_DEV_HERDR_PEERS") ?: "").split(',').filter { it.isNotBlank() }.withIndex()) {
             val offline = raw.endsWith("!")
@@ -159,6 +163,14 @@ fun DevHerdrSurface(app: AppModel) {
 }
 
 internal object DevHerdrFixture {
+    /** A project's logo, as the computer's Alma finds one in its folder. */
+    fun logo(): androidx.compose.ui.graphics.ImageBitmap {
+        val bmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(0xff2973db.toInt())
+        android.graphics.Canvas(bmp).drawCircle(32f, 32f, 16f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE })
+        return bmp.asImageBitmap()
+    }
+
     /** What a computer answers for GET /api/herdr/models?agent=: Claude's
      *  short list, or pi's long one grouped by provider. */
     fun launchCatalog(kind: AgentKind): AgentLaunchCatalog = AgentLaunchCatalog.decode(launchJson(kind))!!

@@ -2809,6 +2809,39 @@ private val SpaceMove = androidx.compose.animation.core.CubicBezierEasing(.77f, 
 
 private fun tabsText(n: Int) = if (n == 1) "1 tab" else "$n tabs"
 
+/** The letter a workspace without a logo wears: its name's first, whole
+ *  when it is more than one char (an emoji). */
+internal fun spaceLetter(label: String): String =
+    if (label.isEmpty()) "" else label.substring(0, label.offsetByCodePoints(0, 1)).uppercase()
+
+/** A workspace's mark beside a line of small type (an agent chat's title):
+ *  what its card shows, the project's own logo, else its letter on a quiet
+ *  tile. No taller than the line, so the title's glass keeps its height
+ *  (iOS: `WorkspaceMark`). */
+@Composable
+internal fun WorkspaceMark(icon: androidx.compose.ui.graphics.ImageBitmap?, letter: String) {
+    // Grows with the type beside it.
+    val size = with(androidx.compose.ui.platform.LocalDensity.current) { 12.sp.toDp() }
+    when {
+        icon != null -> androidx.compose.foundation.Image(
+            icon, contentDescription = null,
+            modifier = Modifier.size(size).clip(RoundedCornerShape(size * .23f)),
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+        )
+        letter.isNotEmpty() -> Box(
+            Modifier.size(size).clip(RoundedCornerShape(size * .25f)).background(Theme.Text.primary.copy(alpha = .1f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.material3.Text(
+                letter, style = IosFont.caption2.copy(fontSize = 8.sp, lineHeight = 8.sp, fontWeight = FontWeight.SemiBold),
+                color = Theme.Text.secondary,
+            )
+        }
+        else -> Sym("folder.fill", 9.dp, Theme.Text.secondary)
+    }
+}
+
 /** The serif first letter, in a hairline square; All has the stack mark. */
 @Composable
 private fun SpaceMonogram(face: SpaceFace, on: Boolean) {
@@ -2833,7 +2866,7 @@ private fun SpaceMonogram(face: SpaceFace, on: Boolean) {
         val tint = if (on) Theme.Text.primary else Theme.P.ctlFg.value
         if (face.ws == null) Sym("square.stack", 11.dp, tint)
         else androidx.compose.material3.Text(
-            if (face.title.startsWith("~")) "~" else face.title.take(1).uppercase(),
+            spaceLetter(face.title),
             style = IosFont.footnote.copy(fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold),
             color = tint,
         )

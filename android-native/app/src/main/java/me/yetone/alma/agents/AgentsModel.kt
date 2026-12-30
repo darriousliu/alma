@@ -284,6 +284,8 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
      *  [live], the computer isn't answering and this is last time's. */
     internal fun devLanded(m: Map<String, HerdrLanded>) { landed = m }
 
+    internal fun devIcons(m: Map<String, androidx.compose.ui.graphics.ImageBitmap>) { workspaceIcons = m }
+
     internal fun devMigration(j: JsonValue) { migration = HerdrMigration.from(j) }
 
     internal fun devShow(snap: HerdrSnapshot, live: Boolean = true) {
