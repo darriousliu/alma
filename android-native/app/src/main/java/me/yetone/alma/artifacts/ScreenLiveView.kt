@@ -394,7 +394,7 @@ fun ComputerSheet(live: ScreenLiveModel, link: String? = null, done: () -> Unit)
  *  computer, with no box to type into first; it also comes up by itself
  *  when the focus there enters a text field, and goes away when it leaves. */
 @Composable
-fun ScreenKeyboardBar(live: ScreenLiveModel, onHide: (() -> Unit)? = null) {
+fun ScreenKeyboardBar(live: ScreenLiveModel, onHide: (() -> Unit)? = null, keysPad: ScreenKeysPadSwitch? = null) {
     var moreShown by rememberSaveable { mutableStateOf(false) }
     // This bar's claim on the keyboard: the frontmost bar holds it.
     val owner = remember { Any() }
@@ -436,6 +436,7 @@ fun ScreenKeyboardBar(live: ScreenLiveModel, onHide: (() -> Unit)? = null) {
             )
         },
         onHide = onHide,
+        keysPad = keysPad,
     )
 }
 
