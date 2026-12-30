@@ -190,6 +190,9 @@ class BoardUi(column: BoardColumn = BoardColumn.Todo) {
     var deleting by mutableStateOf<String?>(null)
     /** Why the last action failed: a title and the computer's words. */
     var alert by mutableStateOf<Pair<String, String>?>(null)
+    /** Board | Runs toggle. */
+    var showRuns by mutableStateOf(false)
+    var selectedRunCardId by mutableStateOf<String?>(null)
 }
 
 @Composable
@@ -412,6 +415,17 @@ internal fun BoardScreen(
                 if (e != null) ContentUnavailable("Couldn't load the board", "exclamationmark.triangle.fill", e) { BorderedButton("Retry") { reload++ } }
                 else Spinner()
             }
+            ui.showRuns -> BoardRunsContent(
+                boardId = boardId,
+                api = api,
+                store = store,
+                topPadding = top,
+                selectedCardId = ui.selectedRunCardId,
+                onSelectCard = { ui.selectedRunCardId = it },
+                openPane = openPane,
+                openSettings = { ui.settings = true },
+                onAlert = { t, m -> ui.alert = t to m },
+            )
             wide -> WideBoard(detail, top, drag, add = { ui.adding = true }, tile = tile)
             else -> PhoneBoard(detail, top, ui, drag, add = { ui.adding = true }, tile = tile)
         }
@@ -456,6 +470,15 @@ internal fun BoardScreen(
             },
             trailing = {
                 NavButtonGroup {
+                    NavGroupIcon(
+                        if (ui.showRuns) "rectangle.split.3x1" else "waveform.path.ecg",
+                        enabled = detail != null,
+                        contentDescription = if (ui.showRuns) "Board" else "Runs",
+                        tint = Theme.accent,
+                    ) {
+                        Haptics.selection()
+                        ui.showRuns = !ui.showRuns
+                    }
                     NavGroupIcon("plus", enabled = detail != null, contentDescription = "Add Card", tint = Theme.accent) { ui.adding = true }
                     // More, as iOS's ellipsis menu: Board Settings, Sync from
                     // Agents (X: @Orz_C), New Board.
@@ -863,6 +886,18 @@ private fun CardFace(card: BoardCard, modifier: Modifier, lifted: Boolean) {
         }
         val chat = card.chat
         if (chat != null) ChatLine(chat, card.needsYou) else if (card.needsYou) NeedsYouBadge(null)
+        card.runSummary?.let { rs ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                val dotCol = when (rs.status) {
+                    "running", "completed" -> Color(0xFF16A34A)
+                    "needs_you" -> Theme.Status.waiting
+                    else -> Theme.Text.tertiary
+                }
+                Box(Modifier.size(6.dp).clip(CircleShape).background(dotCol))
+                val metricPart = if (rs.metricName != null && rs.bestMetric != null) " · ${rs.metricName} ${rs.bestMetric}${rs.metricUnit.orEmpty()}" else ""
+                Raw("${rs.keptCount}/${rs.totalAttempts} kept$metricPart", IosFont.caption, Theme.Text.secondary, maxLines = 1)
+            }
+        }
         val preview = when {
             card.column == BoardColumn.Review && card.lastReply != null -> card.lastReply
             chat == null && card.body.isNotBlank() -> card.body
@@ -957,7 +992,8 @@ private fun ChatLine(chat: BoardChat, needsYou: Boolean) {
         if (needsYou) NeedsYouBadge(null) else ChatStatusMark(chat.status)
         val label = chatLabel(chat.status, needsYou)
         if (label != null) T(label, IosFont.footnote.medium, chatColor(chat.status), maxLines = 1)
-        chat.title?.let { t ->
+        val liveText = if (chat.status == BoardChatStatus.Working && chat.progress != null) chat.progress.line else chat.title
+        liveText?.let { t ->
             if (label != null) T("·", IosFont.footnote, Theme.Text.tertiary)
             Raw(t, IosFont.footnote, Theme.Text.secondary, Modifier.weight(1f, fill = false), maxLines = 1)
         }
@@ -1495,6 +1531,16 @@ internal fun BoardSettingsSheet(
     // Board project sync (X: @JonahFu): the project picked, saved with the rest.
     var projectLink by remember { mutableStateOf(board?.projectSync?.project) }
     var pickingProject by remember { mutableStateOf(false) }
+    // Board Autopilot & deterministic verification
+    var worktrees by remember { mutableStateOf(board?.worktrees ?: false) }
+    var worktreeBase by remember { mutableStateOf(board?.worktreeBase ?: "") }
+    var verifyCmd by remember { mutableStateOf(board?.verify?.command ?: "") }
+    var autopilotOn by remember { mutableStateOf(board?.autopilot?.enabled ?: false) }
+    var metricName by remember { mutableStateOf(board?.verify?.metric?.name ?: "") }
+    var metricTarget by remember { mutableStateOf(board?.verify?.metric?.target?.toString() ?: "") }
+    var keepOrRevert by remember { mutableStateOf(board?.autopilot?.keepOrRevert ?: false) }
+    var reviewGate by remember { mutableStateOf(board?.verify?.reviewGateEnabled ?: false) }
+    var tracksCount by remember { mutableIntStateOf((board?.autopilot?.tracksCount ?: 1).coerceIn(1, 8)) }
     var advanced by remember { mutableStateOf(advancedOpen) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -1533,6 +1579,18 @@ internal fun BoardSettingsSheet(
             put("model", model.trim().ifEmpty { null })
             put("parallel", if (!autoRun) 0 else parallel.coerceIn(1, MaxParallel))
             put("follow", follow)
+            put("worktrees", worktrees)
+            if (worktreeBase.isNotBlank() || board != null) put("worktreeBase", worktreeBase.trim())
+            val vCmd = verifyCmd.trim()
+            if (vCmd.isNotEmpty()) {
+                val mName = metricName.trim()
+                val mSpec = if (mName.isNotEmpty()) BoardMetricSpec(name = mName, target = metricTarget.trim().toDoubleOrNull()) else null
+                put("verify", BoardVerifySpec(command = vCmd, metric = mSpec, reviewGateEnabled = reviewGate).toMap())
+                put("autopilot", BoardAutopilotPolicy(enabled = autopilotOn, keepOrRevert = if (keepOrRevert) true else null, tracksCount = tracksCount).toMap())
+            } else if (board?.verify != null) {
+                put("verify", null)
+                put("autopilot", mapOf("enabled" to false))
+            }
             // The server finds the folder; send it only when it means something:
             // on for a new board, changed for an existing one.
             if (hasPlace && (if (board == null) project else project != (board.projectDir != null))) put("project", project)
@@ -1587,10 +1645,64 @@ internal fun BoardSettingsSheet(
                 val remote = board?.issueRemote
                 val issuesError = board?.issuesError
                 val projectRow = board?.canSyncProject == true
-                IosRow(separator = hasPlace || remote != null || projectRow) {
+                IosRow(separator = true) {
                     T("Personal agent follows", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
                     Spacer(Modifier.width(10.dp))
                     IosToggle(follow, { follow = it })
+                }
+                IosRow(separator = true) {
+                    T("A Git worktree for each card", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
+                    Spacer(Modifier.width(10.dp))
+                    IosToggle(worktrees, { worktrees = it })
+                }
+                if (worktrees) {
+                    IosRow(separator = true) {
+                        T("Base ref", IosFont.body, Theme.Text.primary)
+                        Spacer(Modifier.width(16.dp))
+                        FormField(worktreeBase, { worktreeBase = it }, "origin/main", monospaced = true)
+                    }
+                }
+                IosRow(separator = verifyCmd.isNotBlank() || hasPlace || remote != null || projectRow) {
+                    T("Verify", IosFont.body, Theme.Text.primary)
+                    Spacer(Modifier.width(16.dp))
+                    FormField(verifyCmd, { verifyCmd = it }, "go test ./...", monospaced = true)
+                }
+                if (verifyCmd.isNotBlank()) {
+                    IosRow(separator = autopilotOn || hasPlace || remote != null || projectRow) {
+                        T("Autopilot", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
+                        Spacer(Modifier.width(10.dp))
+                        IosToggle(autopilotOn, { autopilotOn = it })
+                    }
+                    if (autopilotOn) {
+                        IosRow(separator = true) {
+                            T("Metric", IosFont.body, Theme.Text.primary)
+                            Spacer(Modifier.width(16.dp))
+                            FormField(metricName, { metricName = it }, "val_bpb / ns/op", monospaced = true)
+                        }
+                        if (metricName.isNotBlank()) {
+                            IosRow(separator = true) {
+                                T("Target", IosFont.body, Theme.Text.primary)
+                                Spacer(Modifier.width(16.dp))
+                                FormField(metricTarget, { metricTarget = it }, "0.95", monospaced = true)
+                            }
+                        }
+                        IosRow(separator = true) {
+                            T("Keep improvements, undo regressions", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
+                            Spacer(Modifier.width(10.dp))
+                            IosToggle(keepOrRevert, { keepOrRevert = it })
+                        }
+                        IosRow(separator = true) {
+                            T("Zero-context review gate", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
+                            Spacer(Modifier.width(10.dp))
+                            IosToggle(reviewGate, { reviewGate = it })
+                        }
+                        IosRow(separator = hasPlace || remote != null || projectRow) {
+                            T("Parallel tracks", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
+                            Raw("$tracksCount", IosFont.body.copy(fontFeatureSettings = "tnum"), Theme.Text.secondary)
+                            Spacer(Modifier.width(10.dp))
+                            CountStepper(tracksCount, 1, 8) { tracksCount = it }
+                        }
+                    }
                 }
                 if (hasPlace) {
                     IosRow(separator = remote != null || projectRow) {
