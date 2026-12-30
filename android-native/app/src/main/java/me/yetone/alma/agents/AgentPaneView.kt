@@ -938,6 +938,11 @@ private fun AgentChatView(
         val p = latestPane
         if (!HerdrResend.begin(p.id)) return false
         val stop = p.agentStatus == AgentStatus.Working || p.agentStatus == AgentStatus.Blocked
+        // As the composer sends: shown at once, the old turn gone. It is
+        // back when the conversation didn't go (AgentRedo.kt).
+        val shown = model.redo(messageID, edited ?: AgentQueued.display(original))
+        sentCount += 1
+        ripple.fire()
         sendScope.launch {
             try {
                 val done = try {
@@ -945,6 +950,7 @@ private fun AgentChatView(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
+                    model.unsend(shown)
                     if (edited != null && HerdrResend.gone(e)) {
                         // Nothing left to put it in place of: the words go
                         // back to the field, to send as a new message.
@@ -958,13 +964,11 @@ private fun AgentChatView(
                     restoredPrompt = RestoredPrompt("", error = HerdrResend.errorText(e))
                     return@launch
                 }
+                val message = edited ?: AgentQueued.display(done.text.ifEmpty { original })
+                model.wentBack(shown, message, sendScope)
                 // The agent goes on in a session cut before the message:
                 // the chat is read again from it.
                 model.startOver()
-                val message = edited ?: AgentQueued.display(done.text.ifEmpty { original })
-                val shown = model.send(message)
-                sentCount += 1
-                ripple.fire()
                 val outcome = try {
                     HerdrSendOutcome.of(agents.promptWhenReady(p.id, message))
                 } catch (e: CancellationException) {
@@ -1836,7 +1840,8 @@ private fun AgentTranscript(
     val sendingIDs = sending.map { it.id }.toSet()
     LaunchedEffect(sendingIDs) {
         val fresh = sendingIDs - sendingSeen
-        turnOpeners = turnOpeners.intersect(sendingIDs) + (if (latestWorking) emptySet() else fresh)
+        // One sent again opens a turn too: the one at work is gone.
+        turnOpeners = turnOpeners.intersect(sendingIDs) + (if (latestWorking) fresh.intersect(setOfNotNull(model.redoing)) else fresh)
         sendingSeen = sendingIDs
     }
     val turn = remember(model.items, sending, turnOpeners) { AgentChatGroup.turn(model.items, sending, turnOpeners) }

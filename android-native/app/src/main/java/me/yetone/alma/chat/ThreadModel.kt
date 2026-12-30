@@ -8,6 +8,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
@@ -129,12 +130,24 @@ class ThreadModel private constructor(
         get() = messagesState
         private set(value) {
             messagesState = value
+            redo = redo?.holding(value)
             recomputeHasSubagents(value)
         }
-    /** [messages] for the page around the rows: kept while a reply only gets more words. */
-    val shape: ChatShape by derivedStateOf(ChatShape) { ChatShape(messagesState, isGenerating) }
+    /** The retry or edit under way, until its turn is over however it ends
+     *  ([setGeneratingLive]), so it hides nothing for longer than a turn runs. */
+    var redo by mutableStateOf<Redo?>(null); private set
+    /** The messages as the page draws them: [messages] without what a retry
+     *  or an edit is replacing. */
+    val shown: List<ChatMessage> by derivedStateOf(referentialEqualityPolicy()) { redo?.shown(messagesState) ?: messagesState }
+    /** The reply whose retry never reached the computer: the error row's
+     *  Retry means that one, not the chat's last. */
+    private var failedRetry: String? = null
+    /** Retries on their way out: "idle" from the computer is not news yet. */
+    private var retriesOut = 0
+    /** [shown] for the page around the rows: kept while a reply only gets more words. */
+    val shape: ChatShape by derivedStateOf(ChatShape) { ChatShape(shown, isGenerating) }
     /** The last message of [shape] with the words it has by now. */
-    fun asWritten(m: ChatMessage): ChatMessage = messagesState.lastOrNull()?.takeIf { it.id == m.id } ?: m
+    fun asWritten(m: ChatMessage): ChatMessage = shown.lastOrNull()?.takeIf { it.id == m.id } ?: m
     /** The browser extension's guide under the last turn, while it needs one. */
     private var browserGuide: BrowserGuideModel? = null
     fun guideFor(want: BrowserGuide.Want): BrowserGuideModel {
@@ -908,6 +921,7 @@ class ThreadModel private constructor(
             val on = ids.any { it.string == threadId }
             if (on) {
                 setGeneratingLive(true)
+                replacing(Redo.replaced(threadId, data))
             } else if (isGenerating) {
                 if (ownSendInFlight) {
                     Log.chat.info("snapshot says $threadId idle; keeping generating for a send in flight")
@@ -928,7 +942,14 @@ class ThreadModel private constructor(
         }
     }
 
-    private val ownSendInFlight: Boolean get() = unacked.isNotEmpty()
+    /** The computer says which message the running turn replaces; null says
+     *  nothing new (the end of the turn is what ends it). */
+    private fun replacing(id: String?) {
+        if (id.isNullOrEmpty() || redo?.id == id) return
+        redo = Redo(id).holding(messages)
+    }
+
+    private val ownSendInFlight: Boolean get() = unacked.isNotEmpty() || retriesOut > 0
     private var generatingChangedAt: Instant? = null
     private var optimisticSeq = 0L
 
@@ -1298,6 +1319,8 @@ class ThreadModel private constructor(
         } else flight.land()
         stoppedUnprocessedSteerCount = 0
         setGeneratingLive(true)
+        // An edit: what followed the message it changes is about to go.
+        if (replacing != null) redo = Redo(replacing, after = true).holding(messages)
         lastError = null
         pendingSend = null
         sendTick += 1
@@ -1306,7 +1329,10 @@ class ThreadModel private constructor(
             pendingSend = optimisticId?.let { PendingSend(it, text, files, attempt, replyTo, voice) }
             // An edit has no bubble of its own: its words go back into the
             // field, still as the edit, instead of being gone.
-            if (replacing != null && editing == null) editing = EditTarget(replacing, text, replyTo)
+            if (replacing != null) {
+                redo = null
+                if (editing == null) editing = EditTarget(replacing, text, replyTo)
+            }
             if (!steer && !roomBusy) setGeneratingLive(false)
             lastError = reason
         }
@@ -1516,7 +1542,7 @@ class ThreadModel private constructor(
             if (p.attempt >= MAX_AUTO_RESENDS) {
                 Log.chat.error("send $id never reached the Mac after ${p.attempt} resends; waiting for Retry")
                 pendingSend = p
-                isGenerating = false
+                setGeneratingLive(false)
                 lastError = "Your message didn't reach your computer."
                 continue
             }
@@ -1527,16 +1553,38 @@ class ThreadModel private constructor(
         }
     }
 
-    suspend fun retry(assistantMessageId: String) {
-        val socket = liveSocket ?: return
+    suspend fun retry(assistantMessageId: String) = replyAgain(assistantMessageId)
+
+    /** Asks the computer for a reply again: in place of [id], or a new one to
+     *  the message the chat ends on. A request that can't go says so, and the
+     *  reply it was to replace is back. On the app's scope: the row it was
+     *  pressed on leaves the screen at the press, and took a request still on
+     *  its way out with it. */
+    private suspend fun replyAgain(id: String?) = app.scope.launch {
         stoppedUnprocessedSteerCount = 0
-        isGenerating = true
+        val was = isGenerating
+        setGeneratingLive(true)
+        if (id != null) redo = Redo(id).holding(messages)
         lastError = null
-        asking {
-            val limits = sideTurn()
-            runCatching { socket.generate(ThreadSocket.GenerateRequest(threadId, ownModel ?: app.selectedModel, null, retryOfMessageId = assistantMessageId, side = limits)) }
+        retriesOut += 1
+        try {
+            asking {
+                val limits = sideTurn()
+                val socket = liveSocket ?: throw RelayError.NotConnected()
+                socket.generate(ThreadSocket.GenerateRequest(threadId, ownModel ?: app.selectedModel, null, retryOfMessageId = id, regenerate = id == null, side = limits))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.chat.error("retry $threadId failed: ${e.message}")
+            redo = null
+            if (!was) setGeneratingLive(false)
+            failedRetry = id
+            lastError = me.yetone.alma.support.ErrorText.of(e, "Couldn't send")
+        } finally {
+            retriesOut -= 1
         }
-    }
+    }.join()
 
     /** A new chat from this one up to [messageId], opened over this one so
      *  Back returns here, as desktop's Branch does (Discord: Taichi94). */
@@ -1614,6 +1662,7 @@ class ThreadModel private constructor(
             return
         }
         if (draftId != null && thread == null) { ensureCreated(); return }
+        failedRetry?.let { id -> if (messages.any { it.id == id }) return retry(id) }
         val last = messages.lastOrNull { !it.isOptimistic && (it.role == MessageRole.User || it.role == MessageRole.Assistant) }
         // A turn that failed before writing its reply leaves the thread on
         // the user's message. Retrying "the last assistant" then retried the
@@ -1629,16 +1678,7 @@ class ThreadModel private constructor(
     }
 
     /** A new reply to the user message the thread ends on. */
-    suspend fun regenerateFromEnd() {
-        val socket = liveSocket ?: return
-        stoppedUnprocessedSteerCount = 0
-        isGenerating = true
-        lastError = null
-        asking {
-            val limits = sideTurn()
-            runCatching { socket.generate(ThreadSocket.GenerateRequest(threadId, ownModel ?: app.selectedModel, null, regenerate = true, side = limits)) }
-        }
-    }
+    suspend fun regenerateFromEnd() = replyAgain(null)
 
     fun dismissStoppedSteerNotice() {
         stoppedUnprocessedSteerCount = 0
@@ -1788,6 +1828,7 @@ class ThreadModel private constructor(
         val was = isGenerating
         isGenerating = on
         if (recordChange) generatingChangedAt = Instant.now()
+        if (on) failedRetry = null else redo = null
         if (on && !was) {
             lastStreamActivityMs = System.currentTimeMillis()
             streamLivenessJob?.cancel()
@@ -1920,6 +1961,7 @@ class ThreadModel private constructor(
                 if (!on) flushPendingDeltas()
                 setGeneratingLive(on)
                 if (on) {
+                    replacing(e.data["replacesMessageId"]?.string)
                     stoppedUnprocessedSteerCount = 0
                     if (retryStatus?.staysWhenStarting(e.data["model"]?.string) != true) retryStatus = null
                     noteStreamActivity()
