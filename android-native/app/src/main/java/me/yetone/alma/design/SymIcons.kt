@@ -161,6 +161,8 @@ internal object SymIcons {
         f("M9.8 11.75A1.9 1.9 0 1 0 13.6 11.75A1.9 1.9 0 1 0 9.8 11.75Z")
     } }
     val Image: ImageVector by lazy { icon("image") { s("M5 3L19 3A2 2 0 0 1 21 5L21 19A2 2 0 0 1 19 21L5 21A2 2 0 0 1 3 19L3 5A2 2 0 0 1 5 3ZM7 9A2 2 0 1 0 11 9A2 2 0 1 0 7 9ZM21 15L17.914 11.914A2 2 0 0 0 15.086 11.914L6 21") } }
+    val Film: ImageVector by lazy { icon("film") { s("M5 3L19 3A2 2 0 0 1 21 5L21 19A2 2 0 0 1 19 21L5 21A2 2 0 0 1 3 19L3 5A2 2 0 0 1 5 3ZM7 3L7 21M3 7.5L7 7.5M3 12L21 12M3 16.5L7 16.5M17 3L17 21M17 7.5L21 7.5M17 16.5L21 16.5") } }
+    val CircleArrowDown: ImageVector by lazy { icon("circle-arrow-down") { s("M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12ZM12 8L12 16M8 12L12 16L16 12") } }
     val Users: ImageVector by lazy { icon("users") { s("M16 21L16 19A4 4 0 0 0 12 15L6 15A4 4 0 0 0 2 19L2 21M16 3.128A4 4 0 0 1 16 10.872M22 21L22 19A4 4 0 0 0 19 15.13M5 7A4 4 0 1 0 13 7A4 4 0 1 0 5 7Z") } }
     val CircleUserRound: ImageVector by lazy { icon("circle-user-round") { s("M17.925 20.056A6 6 0 0 0 6.074 20.057M8 11A4 4 0 1 0 16 11A4 4 0 1 0 8 11ZM2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12Z") } }
     val Menu: ImageVector by lazy { icon("menu") { s("M4 5L20 5M4 12L20 12M4 19L20 19") } }

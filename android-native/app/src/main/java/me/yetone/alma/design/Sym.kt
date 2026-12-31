@@ -84,6 +84,8 @@ fun symbol(name: String): ImageVector = when (name) {
     "rectangle.slash" -> SymIcons.RectangleSlash
     "photo.on.rectangle" -> SymIcons.PhotoOnRectangle
     "photo" -> SymIcons.Image
+    "film" -> SymIcons.Film
+    "arrow.down.circle" -> SymIcons.CircleArrowDown
     "person.2" -> SymIcons.Person2
     "person.circle" -> SymIcons.CircleUserRound
     "line.3.horizontal" -> SymIcons.Menu
