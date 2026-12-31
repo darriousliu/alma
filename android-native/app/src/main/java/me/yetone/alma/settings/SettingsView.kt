@@ -779,7 +779,7 @@ private fun AdvancedRows(app: AppModel, paired: Boolean, push: (String) -> Unit)
 @Composable
 private fun LeadRows(app: AppModel) {
     IosRow(contentPadding = SettingsGrid.controlRowPadding) {
-        T("Fold a Lead's chats under it", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
+        T("Fold child chats under their main chat", IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 2)
         IosToggle(app.foldLeadThreads, { Haptics.selection(); app.setFoldLeadThreads(it) })
     }
     IosRow(contentPadding = SettingsGrid.controlRowPadding) {

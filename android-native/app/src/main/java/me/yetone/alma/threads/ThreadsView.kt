@@ -625,7 +625,7 @@ fun ThreadsView(app: AppModel) {
     val clock = rememberListClock()
     val online = app.status.isOnline
     val lines = remember(shape, collapsed, revealed, projectFilters, leadFold.flips, app.foldLeadThreads, openIdNow, online, clock.today, clock.zone) {
-        ChatLines.of(shape, ChatLines.Look(collapsed, revealed, projectFilters, openIdNow, online, clock.today, clock.zone)) { leadFold.folded(it.thread.id, it.isLead) }
+        ChatLines.of(shape, ChatLines.Look(collapsed, revealed, projectFilters, openIdNow, online, clock.today, clock.zone)) { leadFold.folded(it.thread.id) }
     }
 
     fun setProjectFilter(id: String, f: Int) {
@@ -1519,14 +1519,14 @@ internal class PickActions(private val app: AppModel, private val leave: () -> U
     }
 }
 
-/** A Lead's chats folded under it in the list: the computer's
- *  ui.foldLeadThreads by default, a tap on a Lead's chevron flips that
+/** A chat's child chats (a Lead's, its forks) folded under it: the computer's
+ *  ui.foldLeadThreads by default, a tap on its chevron flips that
  *  one until the app quits (the desktop's lead_nest.go). */
 @Stable
 internal class LeadFold(private val app: AppModel) {
     var flips by mutableStateOf(mapOf<String, Boolean>()); private set
-    fun folded(id: String, isLead: Boolean): Boolean = flips[id] ?: (isLead && app.foldLeadThreads)
-    fun flip(id: String, isLead: Boolean) { flips = flips + (id to !folded(id, isLead)) }
+    fun folded(id: String): Boolean = flips[id] ?: app.foldLeadThreads
+    fun flip(id: String) { flips = flips + (id to !folded(id)) }
 }
 
 /** A label's "#rrggbb" (as the desktop stores it), or null. */

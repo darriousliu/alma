@@ -2427,7 +2427,7 @@
 "Daily Notes" = "일일 노트";
 "A few times a day %@ looks around and texts you when something is worth saying." = "%@ 봇이 하루에 몇 번 둘러보고, 할 말이 있으면 메시지를 보내요.";
 "Plays the video" = "동영상을 재생해요";
-"Fold a Lead's chats under it" = "Lead의 채팅을 Lead 아래에 접기";
+"Fold child chats under their main chat" = "하위 채팅을 상위 채팅 아래에 접기";
 "Show its threads" = "스레드 표시";
 "Hide its threads" = "스레드 숨기기";
 
