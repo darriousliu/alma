@@ -35,6 +35,7 @@ fun symbol(name: String): ImageVector = when (name) {
     "checkmark.circle.fill" -> SymIcons.CircleCheckFill
     "folder" -> SymIcons.Folder
     "tray" -> SymIcons.Tray
+    "cup.and.saucer" -> SymIcons.CupAndSaucer
     "folder.fill" -> SymIcons.FolderFill
     "folder.badge.plus" -> SymIcons.FolderPlus
     "folder.badge.questionmark" -> SymIcons.FolderQuestion

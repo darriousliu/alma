@@ -2667,7 +2667,8 @@
 "inbox.review" = "읽을 항목";
 "inbox.previous" = "이전 항목";
 "inbox.next" = "다음 항목";
-"Nothing waits for you" = "기다리는 항목이 없어요";
+"Congrats, you're all done" = "축하해요, 할 일이 없어요";
+"Time for a cup of tea" = "느긋하게 차 한잔하세요";
 "Mark All Read" = "모두 읽음으로 표시";
 "Asks for permission" = "권한을 요청했어요";
 "Asks you something" = "질문이 있어요";

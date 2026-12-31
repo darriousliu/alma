@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -218,8 +219,15 @@ private fun Nothing(alone: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Sym("tray", 30.dp, Theme.Text.tertiary)
-        T(InboxL.empty, IosFont.subheadline, Theme.Text.secondary, maxLines = 1)
+        Sym("cup.and.saucer", 30.dp, Theme.Text.tertiary)
+        Column(
+            Modifier.padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            T(InboxL.empty, IosFont.subheadline.copy(fontWeight = FontWeight.Medium), Theme.Text.primary, align = TextAlign.Center)
+            T(InboxL.tea, IosFont.footnote, Theme.Text.secondary, align = TextAlign.Center)
+        }
     }
 }
 
