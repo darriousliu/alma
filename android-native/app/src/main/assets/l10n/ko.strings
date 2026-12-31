@@ -2691,3 +2691,14 @@
 "Tapping an Unread Message" = "읽지 않은 메시지를 탭하면";
 "Opens the Chat" = "채팅 열기";
 "Shows It in the Inbox" = "Inbox에서 보기";
+"Keep in Review" = "리뷰에 남겨 두기";
+"Open Card" = "카드 열기";
+"Open PR #%@" = "PR #%@ 열기";
+"Waits for you to accept it" = "승인을 기다려요";
+"“%@” put away" = "“%@” 정리됨";
+"Send back: what’s still missing?" = "반려: 아직 부족한 점은?";
+"Checks failed" = "검사 실패";
+"Has conflicts" = "충돌 있음";
+"Changes requested" = "변경 요청됨";
+"Waits for review" = "검토 대기";
+"Ready to merge" = "병합 가능";

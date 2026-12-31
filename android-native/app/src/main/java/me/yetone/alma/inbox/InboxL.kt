@@ -3,6 +3,7 @@
 
 package me.yetone.alma.inbox
 
+import me.yetone.alma.networking.InboxPR
 import java.util.Locale
 import me.yetone.alma.support.L10n
 
@@ -70,7 +71,20 @@ object InboxL {
     // ---- What was just done ----
     fun read(title: String) = p("“$title” read", "「$title」已读", "「$title」を既読にしました", "“$title” 읽음")
     fun read(n: Int) = p("$n read", "$n 条已读", "$n 件を既読にしました", "${n}개 읽음")
+    fun putAway(title: String) = p("“$title” put away", "「$title」已收起", "「$title」を片付けました", "“$title” 정리됨")
     fun movedToLater(at: String) = p("Moved to Later · $at", "已移到稍后 · $at", "「あとで」に移動 · $at", "나중으로 옮겼어요 · $at")
+
+    // ---- Board cards and pull requests ----
+    val waitsCard get() = p("Waits for you to accept it", "等你验收", "あなたの承認待ちです", "승인을 기다려요")
+    val sendBackHint get() = p("Send back: what’s still missing?", "退回：还缺什么？", "差し戻し：まだ足りない点は？", "반려: 아직 부족한 점은?")
+    fun openPR(n: Int) = p("Open PR #$n", "打开 PR #$n", "PR #$n を開く", "PR #$n 열기")
+    fun need(n: InboxPR.Need) = when (n) {
+        InboxPR.Need.Fail -> p("Checks failed", "CI 未通过", "チェック失敗", "검사 실패")
+        InboxPR.Need.Conflict -> p("Has conflicts", "有冲突", "競合あり", "충돌 있음")
+        InboxPR.Need.Changes -> p("Changes requested", "要求修改", "変更依頼あり", "변경 요청됨")
+        InboxPR.Need.Review -> p("Waits for review", "等待审查", "レビュー待ち", "검토 대기")
+        InboxPR.Need.Merge -> p("Ready to merge", "可以合并", "マージ可能", "병합 가능")
+    }
 
     // ---- Settings ----
     val unreadOpens get() = p("Tapping an Unread Message", "点未读消息时", "未読メッセージをタップ", "읽지 않은 메시지를 탭하면")

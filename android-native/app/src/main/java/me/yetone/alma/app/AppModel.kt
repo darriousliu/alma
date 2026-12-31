@@ -1118,7 +1118,8 @@ class AppModel private constructor(
     private fun wireInbox() {
         inbox.paneRead = { computer, pane -> (if (computer == pairing?.id) agents else peerAgents[computer])?.markRead(pane) }
         inbox.left = { rows ->
-            for ((computer, of) in rows.groupBy { it.computer }) {
+            // A card with no chat of its own was never told of.
+            for ((computer, of) in rows.filter { it.item.open.pane.isNotEmpty() || it.item.open.threadId.isNotEmpty() }.groupBy { it.computer }) {
                 PushCenter.removeGone(of.map { me.yetone.alma.inbox.InboxGone.of(it.item) }, pairings.firstOrNull { it.id == computer }?.pushKey)
             }
         }
@@ -1131,9 +1132,23 @@ class AppModel private constructor(
     fun inboxBot(row: me.yetone.alma.inbox.InboxRow): me.yetone.alma.personal.BotProfile? =
         if (row.item.source == me.yetone.alma.networking.InboxItem.Source.Bot && row.computer == pairing?.id) bots.dmBot(row.item.open.threadId) else null
 
+    /** A card with no chat of its own: its board comes up with the card open. */
+    private fun openBoardCard(o: me.yetone.alma.networking.InboxItem.Open, computer: String) {
+        val here = computer == pairing?.id
+        requestedOverInbox = true
+        val route = me.yetone.alma.agents.AgentRoute.board(o.boardId)
+        if (here || peerAgents[computer] != null) {
+            boards.show(if (here) null else computer, computer)
+            open(route)
+        } else open(route, pairings.firstOrNull { it.id == computer }?.pushKey)
+        // After: another computer coming on screen starts its boards anew.
+        boards.wanted = me.yetone.alma.agents.BoardStore.Wanted(o.boardId, o.cardId)
+    }
+
     /** A row's own chat, over the inbox: Back returns to it. [ask]: the one on
      *  its card, which may be of a thread the chat leads. */
     fun openInboxChat(row: me.yetone.alma.inbox.InboxRow, ask: me.yetone.alma.networking.InboxAsk? = null) {
+        if (row.item.open.cardId.isNotEmpty()) return openBoardCard(row.item.open, row.computer)
         val ref = ask?.ref ?: row.item.key
         val pane = if (ref.startsWith("herdr:")) ref.substring(6) else if (ref == row.item.key) row.item.open.pane else ""
         val id = when {

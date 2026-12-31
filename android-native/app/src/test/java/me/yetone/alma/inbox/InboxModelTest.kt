@@ -57,7 +57,19 @@ class InboxModelTest {
             }
             val keys = b?.get("keys")?.array.orEmpty().mapNotNull { it.string }.toSet()
             when {
-                path == "/api/inbox/read" && b?.get("unread")?.bool != true -> rows = rows.filter { it["key"]?.string !in keys }
+                path == "/api/inbox/read" && b?.get("seen")?.bool == true ->
+                    rows = rows.map { if (it["key"]?.string in keys) it.with("seen", true) else it }
+                path == "/api/inbox/read" && b?.get("unread")?.bool == true ->
+                    rows = rows.map { if (it["key"]?.string in keys) it.with("seen", false) else it }
+                // The card goes; a pull request in the same row doesn't.
+                path == "/api/inbox/card" -> rows = rows.mapNotNull {
+                    when {
+                        it["card"]?.get("id")?.string != b?.get("id")?.string -> it
+                        it["pr"]?.get("number") == null -> null
+                        else -> it.with("card", null).with("kind", "pr")
+                    }
+                }
+                path == "/api/inbox/read" -> rows = rows.filter { it["key"]?.string !in keys }
                 path == "/api/inbox/answer" || path == "/api/inbox/dismiss" -> rows = rows.filter { it["key"]?.string != b?.get("ref")?.string }
             }
             rev += 1
@@ -86,6 +98,15 @@ class InboxModelTest {
         "key" to key, "group" to group, "title" to key, "at" to at, "later" to later,
         "asks" to if (asks.isEmpty() && group == "decide") listOf(ask("a-$key", key)) else asks,
     )
+
+    /** A row with work in it: a card waiting to be accepted, a pull request,
+     *  or both. */
+    private fun work(key: String, at: Long, card: String = "", pr: Int = 0, seen: Boolean = false): JsonValue {
+        var row = item(key, at = at).with("kind", if (card.isEmpty()) "pr" else "card").with("seen", seen)
+        if (card.isNotEmpty()) row = row.with("card", JsonValue.of("id" to card, "boardId" to "b1", "board" to "Release", "title" to key))
+        if (pr > 0) row = row.with("pr", JsonValue.of("number" to pr, "url" to "https://github.com/x/y/pull/1", "title" to "Title", "need" to "review"))
+        return row
+    }
 
     /** The time the phone goes by; a test moves it on. */
     private var now = 1_000_000_000L
@@ -323,4 +344,146 @@ class InboxModelTest {
             assertEquals("a computer that left answered nothing", listOf("alma:q1"), went)
         }
     }
+
+    // ---- Cards and pull requests ----
+
+    @Test fun whatWaitsInARowIsRead() {
+        val i = InboxItem.from(
+            item("herdr:w1:p1", at = 1).with("source", "herdr").with("kind", "card").with("seen", true)
+                .with("card", JsonValue.of("id" to "c1", "boardId" to "b1", "board" to "Release", "title" to "Ship it"))
+                .with("pr", JsonValue.of("number" to 7, "url" to "u", "title" to "T", "need" to "fail"))
+                .with("open", JsonValue.of("paneId" to "w1:p1")),
+        )!!
+        assertEquals(InboxItem.Kind.Card, i.kind)
+        assertTrue(i.seen && i.stays)
+        assertEquals("c1", i.card?.id)
+        assertTrue(i.pr!!.broken)
+        assertEquals("Open Chat", i.openTitle)
+        assertEquals("Keep in Review", i.doneTitle)
+        val alone = InboxItem.from(item("card:c2", at = 1).with("source", "board").with("open", JsonValue.of("boardId" to "b1", "cardId" to "c2")))!!
+        assertEquals(InboxItem.Source.Board, alone.source)
+        assertEquals("Open Card", alone.openTitle)
+    }
+
+    @Test fun workThatWasLookedAtStaysAndIsQuiet() = test {
+        val mac = Mac(listOf(work("alma:c", now, card = "k1"), item("alma:r", at = now - 1)))
+        with("a" to mac) {
+            assertEquals(2, news(InboxPart.Review))
+            open(parts.review[0])
+            until { loadedCard() }
+            now += 2_000
+            move(1)
+            assertEquals("alma:r", current?.item?.key)
+            until { parts.review.any { it.item.seen } }
+            assertEquals(listOf("/api/inbox/read"), mac.sent.map { it.path })
+            assertEquals(true, mac.sent[0].body?.get("seen")?.bool)
+            assertEquals("what is new comes first", listOf("alma:r", "alma:c"), keys(parts.review))
+            assertEquals(1, news(InboxPart.Review))
+            assertNull("nothing left, so there is nothing to take back", undo)
+        }
+    }
+
+    @Test fun onlyLookedAtWorkIsNoDot() = test {
+        with("a" to Mac(listOf(work("alma:p", now, pr = 7, seen = true)))) {
+            assertEquals(listOf("alma:p"), keys(parts.review))
+            assertEquals(InboxBadge(), badge)
+            assertEquals(0, news(InboxPart.Review))
+        }
+    }
+
+    @Test fun markAllReadLeavesTheWork() = test {
+        val mac = Mac(listOf(work("alma:p", now, pr = 7), item("alma:r", at = now - 1)))
+        with("a" to mac) {
+            readAll()
+            until { mac.sent.size == 2 && parts.review.size == 1 && parts.review[0].item.seen }
+            assertEquals(listOf("alma:p"), keys(parts.review))
+            readAll()
+            delay(50)
+            assertEquals("told once", 2, mac.sent.size)
+        }
+    }
+
+    @Test fun aLookThatDidNotArriveIsToldAgain() = test {
+        val mac = Mac(listOf(work("alma:p", now, pr = 7)))
+        with("a" to mac) {
+            mac.refuse = 500
+            seen("a", "alma:p")
+            until { mac.sent.size == 1 }
+            delay(50)
+            assertFalse(parts.review[0].item.seen)
+            seen("a", "alma:p")
+            until { parts.review[0].item.seen }
+            assertEquals(2, mac.sent.size)
+        }
+    }
+
+    @Test fun puttingWorkAwayTakesItOut() = test {
+        val mac = Mac(listOf(work("alma:c", now, card = "k1")))
+        with("a" to mac) {
+            done(parts.review[0])
+            assertTrue(parts.review.isEmpty())
+            until { mac.sent.size == 1 }
+            assertNull("not only looked at", mac.sent[0].body?.get("seen"))
+            assertNotNull(undo)
+        }
+    }
+
+    @Test fun workKeptUnreadIsNewAgain() = test {
+        val mac = Mac(listOf(work("alma:c", now, card = "k1", seen = true)))
+        with("a" to mac) {
+            keepUnread(parts.review[0])
+            until { parts.review.firstOrNull()?.item?.seen == false }
+            assertEquals(true, mac.sent[0].body?.get("unread")?.bool)
+        }
+    }
+
+    @Test fun acceptingACardGoesOnToTheNext() = test {
+        val mac = Mac(listOf(work("alma:c", now, card = "k1"), item("alma:r", at = now - 1)))
+        with("a" to mac) {
+            open(parts.review[0])
+            val card = current!!.item.card!!
+            assertFalse("a tap meant for the card before", accept(card))
+            now += 1_000
+            assertTrue(accept(card))
+            assertEquals(listOf("/api/inbox/card"), mac.sent.map { it.path })
+            assertEquals("done", mac.sent[0].body?.get("do")?.string)
+            assertEquals("alma:r", current?.item?.key)
+            assertNull(sending)
+        }
+    }
+
+    @Test fun sentBackWithWordsItsPullRequestStays() = test {
+        val mac = Mac(listOf(work("alma:c", now, card = "k1", pr = 7), item("alma:r", at = now - 1)))
+        with("a" to mac) {
+            val r = parts.review[0]
+            open(r)
+            now += 1_000
+            val card = r.item.card!!
+            keepMissing("Dark mode", r)
+            assertEquals("Dark mode", missing(r))
+            mac.refuse = 409
+            assertFalse(sendBack(card, "Dark mode"))
+            assertNotNull(failure)
+            assertEquals("not lost", "Dark mode", missing(r))
+            assertEquals(r.id, current?.id)
+            assertTrue(sendBack(card, "Dark mode"))
+            assertEquals("send", mac.sent[1].body?.get("do")?.string)
+            assertEquals("Dark mode", mac.sent[1].body?.get("text")?.string)
+            assertEquals("", missing(r))
+            assertEquals("on to the next, though the row is still there", "alma:r", current?.item?.key)
+            assertNull(parts.review.first { it.item.key == "alma:c" }.item.card)
+        }
+    }
+
+    @Test fun theLastCardAcceptedGoesBackToTheList() = test {
+        with("a" to Mac(listOf(work("card:k1", now, card = "k1")))) {
+            open(parts.review[0])
+            now += 1_000
+            assertTrue(accept(current!!.item.card!!))
+            assertNull(current)
+        }
+    }
 }
+
+private fun JsonValue.with(key: String, value: Any?): JsonValue =
+    JsonValue.Obj((this as JsonValue.Obj).value + (JsonValue.of(key to value) as JsonValue.Obj).value)

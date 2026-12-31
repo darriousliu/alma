@@ -31,6 +31,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -139,7 +140,8 @@ internal sealed interface InboxLine {
                 val rows = inbox.parts[p]
                 if (rows.isEmpty()) continue
                 val open = inbox.isOpen(p)
-                out += Head(p, rows.size, open, out.isEmpty())
+                // Work that was looked at stays, and isn't counted as new.
+                out += Head(p, if (p == InboxPart.Review) inbox.news(p) else rows.size, open, out.isEmpty())
                 if (open) rows.mapTo(out) { Row(it, p) }
             }
             return out
@@ -254,7 +256,7 @@ private fun Head(inbox: InboxModel, line: InboxLine.Head) {
             },
             style, color, Modifier.semantics { heading() }, maxLines = 1,
         )
-        Words("${line.count}", style.copy(fontWeight = FontWeight.Normal, fontFeatureSettings = "tnum"), color, maxLines = 1)
+        if (line.count > 0) Words("${line.count}", style.copy(fontWeight = FontWeight.Normal, fontFeatureSettings = "tnum"), color, maxLines = 1)
         if (!line.open) Sym("chevron.right", 9.dp, color)
         Spacer(Modifier.weight(1f))
         if (line.part == InboxPart.Review && line.count > 1) {
@@ -292,13 +294,14 @@ private fun InboxRowView(app: AppModel, r: InboxRow, part: InboxPart, beside: Bo
     val inbox = app.inbox
     val anchor = rememberContextMenuAnchor()
     var menu by remember { mutableStateOf(false) }
+    val uri = LocalUriHandler.current
     val acts = inbox.canAct(r)
     val review = r.item.group == InboxItem.Group.Review
     val away = part == InboxPart.Later
     Box(Modifier.contextMenuAnchor(anchor).testTag("inboxRow-${r.item.key}")) {
         SwipeRow(
             leading = listOfNotNull(
-                if (acts && review) SwipeAction("Done", "checkmark", Theme.Swipe.neutral) { Haptics.selection(); inbox.done(r) } else null,
+                if (acts && review) SwipeAction(r.item.doneTitle, "checkmark", Theme.Swipe.neutral) { Haptics.selection(); inbox.done(r) } else null,
             ),
             trailing = listOfNotNull(
                 when {
@@ -323,8 +326,9 @@ private fun InboxRowView(app: AppModel, r: InboxRow, part: InboxPart, beside: Bo
         IosContextMenu(
             menu, { menu = false },
             if (menu || anchor.nearing) listOfNotNull(
-                MenuItem("Open Chat", "arrow.up.right") { app.openInboxChat(r) },
-                if (acts && review) MenuItem("Done", "checkmark") { inbox.done(r) } else null,
+                MenuItem(r.item.openTitle, "arrow.up.right") { app.openInboxChat(r) },
+                r.item.pr?.let { pr -> MenuItem(InboxL.openPR(pr.number), "arrow.triangle.pull") { runCatching { uri.openUri(pr.url) } } },
+                if (acts && review) MenuItem(r.item.doneTitle, "checkmark") { inbox.done(r) } else null,
                 when {
                     !acts -> null
                     away -> MenuItem("Back to List", "arrow.uturn.backward") { inbox.wake(r) }
@@ -350,12 +354,12 @@ private fun InboxRowContent(app: AppModel, r: InboxRow, offline: Boolean, modifi
     Column(
         modifier.fillMaxWidth()
             .padding(horizontal = ChatHome.margin, vertical = 9.dp)
-            .alpha(if (offline || r.item.later > 0) 0.6f else 1f),
+            .alpha(if (offline || r.item.later > 0 || r.item.seen) 0.6f else 1f),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
             Words(
-                r.item.name, IosFont.callout.copy(fontWeight = FontWeight.Medium),
+                r.item.name, IosFont.callout.copy(fontWeight = if (r.item.seen) FontWeight.Normal else FontWeight.Medium),
                 Theme.Text.primary, Modifier.weight(1f), maxLines = 1,
             )
             Words(
@@ -395,12 +399,15 @@ internal object InboxText {
 
     /** The words it has, or what it wants, or where it is from. */
     fun about(app: AppModel, r: InboxRow): String {
+        if (r.item.kind == InboxItem.Kind.Pr) r.item.pr?.let { return InboxL.need(it.need) + " · " + it.line }
         if (r.item.preview.isNotEmpty()) return flat(r.item.preview)
         return when (r.item.kind) {
             InboxItem.Kind.Approval -> InboxL.approval
-            InboxItem.Kind.Question, InboxItem.Kind.Screen, InboxItem.Kind.Expired -> InboxL.question
+            InboxItem.Kind.Question, InboxItem.Kind.Screen, InboxItem.Kind.Expired,
+            InboxItem.Kind.Legion, InboxItem.Kind.Run -> InboxL.question
             InboxItem.Kind.Failed -> InboxL.failed
-            InboxItem.Kind.Reply -> from(app, r)
+            InboxItem.Kind.Card -> InboxL.waitsCard
+            InboxItem.Kind.Reply, InboxItem.Kind.Pr -> from(app, r)
         }
     }
 
@@ -411,6 +418,7 @@ internal object InboxText {
             InboxItem.Source.Herdr -> mutableListOf("Herdr", LeadL.agent(i.agent))
             InboxItem.Source.Bot -> mutableListOf(app.inboxBot(r)?.name?.takeIf { it != i.name } ?: InboxL.bot)
             InboxItem.Source.Alma -> mutableListOf("Alma").apply { if (i.scheduled) add(L10n.tr("Routine")) }
+            InboxItem.Source.Board -> mutableListOf(L10n.tr("Boards"))
         }
         if (i.lead) parts += "Lead"
         if (i.project != i.title) parts += i.project
@@ -431,6 +439,7 @@ internal fun InboxMark(app: AppModel, r: InboxRow, size: Dp) {
                 modifier = Modifier.semantics { contentDescription = bot.name },
             )
             r.item.scheduled -> Sym("alarm", size * 0.72f, Theme.Text.tertiary, contentDescription = "Routine")
+            r.item.source == InboxItem.Source.Board -> Sym("rectangle.split.3x1", size * 0.72f, Theme.Text.tertiary, contentDescription = "Boards")
             else -> LeadAgentMark(if (r.item.source == InboxItem.Source.Herdr) r.item.agent else "alma", Theme.Text.secondary, size * 0.8f)
         }
     }
