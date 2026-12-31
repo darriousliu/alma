@@ -57,7 +57,7 @@ data class ChatThread(
     val botDmId: String? = raw["metadata"]?.get("botDm")?.get("botId")?.string
 
     /** The desktop GTD sidebar's status (`metadata.gtdStatus`): inbox, todo,
-     *  in_progress, done or archived. Inbox when unset. */
+     *  in_progress, done or archived. Unsorted when unset. */
     val gtdStatus: String = raw["metadata"]?.get("gtdStatus")?.string?.ifEmpty { null } ?: "inbox"
     /** Archived on the computer: off Chats and Projects, under Archived. */
     val isArchived: Boolean get() = gtdStatus == "archived"

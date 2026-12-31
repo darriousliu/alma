@@ -74,6 +74,9 @@ data class AppSettings(
     /** Settings → General → Features to show: the ids unchecked there
      *  (general.hiddenFeatures; settings/Features.kt). */
     val hiddenFeatures: List<String> = emptyList(),
+    /** A tapped notification opens its message in the inbox, not its chat
+     *  (general.unreadOpens, "chat" | "inbox"). */
+    val unreadOpensInbox: Boolean = false,
     /** Settings → General → Models → Tool Model (toolModel.model) and Live
      *  translation's own (liveTranslation.model), null when none is set
      *  (settings/BackgroundModel.kt). */
@@ -105,6 +108,7 @@ data class AppSettings(
             almaEnabled = (json?.get("general")?.get("almaEnabled")?.bool ?: true) ||
                 json?.get("general")?.get("herdrEnabled")?.bool == false,
             hiddenFeatures = json?.get("general")?.get("hiddenFeatures")?.array?.mapNotNull { it.string } ?: emptyList(),
+            unreadOpensInbox = json?.get("general")?.get("unreadOpens")?.string == "inbox",
             toolModel = json?.get("toolModel")?.get("model")?.string?.ifEmpty { null },
             translationModel = json?.get("liveTranslation")?.get("model")?.string?.ifEmpty { null },
         )
@@ -282,6 +286,9 @@ class AlmaApi(val backend: Backend, val scope: String? = null, disk: DiskCache? 
 
     suspend fun setHiddenFeatures(ids: List<String>): AppSettings =
         AppSettings.from(check(backend.put("/api/settings", JsonValue.of("general" to JsonValue.of("hiddenFeatures" to ids)))).json)
+
+    suspend fun setUnreadOpens(inbox: Boolean): AppSettings =
+        AppSettings.from(check(backend.put("/api/settings", JsonValue.of("general" to JsonValue.of("unreadOpens" to if (inbox) "inbox" else "chat")))).json)
 
     suspend fun setBackgroundModel(kind: me.yetone.alma.settings.BackgroundModel, id: String?): AppSettings =
         AppSettings.from(check(backend.put("/api/settings", kind.body(id))).json)

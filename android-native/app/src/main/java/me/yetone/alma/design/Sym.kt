@@ -39,7 +39,7 @@ fun symbol(name: String): ImageVector = when (name) {
     "folder.badge.plus" -> SymIcons.FolderPlus
     "folder.badge.questionmark" -> SymIcons.FolderQuestion
     "wifi" -> SymIcons.Wifi
-    "wifi.exclamationmark" -> SymIcons.WifiOff
+    "wifi.exclamationmark", "wifi.slash" -> SymIcons.WifiOff
     "plus" -> SymIcons.Plus
     "number" -> SymIcons.Hash
     "face.smiling" -> SymIcons.Smile
@@ -48,6 +48,7 @@ fun symbol(name: String): ImageVector = when (name) {
     "pencil" -> SymIcons.Pencil
     "bell" -> SymIcons.Bell
     "timer" -> SymIcons.Timer
+    "alarm" -> SymIcons.AlarmClock
     "waveform.path.ecg" -> SymIcons.Ecg
     "point.3.connected.trianglepath.dotted" -> SymIcons.Points3
     "stop.circle.fill" -> SymIcons.CircleStopFill

@@ -100,6 +100,8 @@ internal object SymIcons {
     val HandPointUp: ImageVector by lazy { icon("hand.point.up.left") { s("M22 14A8 8 0 0 1 14 22M18 11L18 10A2 2 0 0 0 14 10M14 10L14 9A2 2 0 0 0 10 9L10 10M10 9.5L10 4A2 2 0 0 0 6 4L6 14M18 11A2 2 0 1 1 22 11L22 14A8 8 0 0 1 14 22L12 22C9.2 22 7.5 21.14 6.01 19.66L2.41 16.06A2 2 0 0 1 5.24 13.24L7 15") } }
     /** SF `timer`: a dial with its crown and one hand. */
     val Timer: ImageVector by lazy { icon("timer") { s("M10 2L14 2M12 14L15 11M4 14A8 8 0 1 0 20 14A8 8 0 1 0 4 14Z") } }
+    /** SF `alarm`: a clock with its two bells and feet. */
+    val AlarmClock: ImageVector by lazy { icon("alarm") { s("M4 13A8 8 0 1 0 20 13A8 8 0 1 0 4 13ZM12 9L12 13L14 15M5 3L2 6M22 6L19 3M6.38 18.7L4 21M17.64 18.67L20 21") } }
     /** SF `waveform.path.ecg`: a heartbeat trace. */
     val Ecg: ImageVector by lazy { icon("waveform.path.ecg") { s("M2 12L6 12L9 4L15 20L18 12L22 12") } }
     /** SF `point.3.connected.trianglepath.dotted`: three nodes joined in a triangle. */
