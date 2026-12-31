@@ -15,8 +15,12 @@ class InboxList private constructor(
     val rev: Double, val items: List<InboxItem>, val json: JsonValue,
     /** What was read or dealt with, for looking at it again; not in [items]. */
     val read: List<InboxItem>,
+    /** Which computer's agents these are: [InboxItem.Open.mesh] begins with
+     *  it. Empty from an Alma that doesn't say. */
+    val core: String,
 ) {
-    override fun equals(other: Any?) = other is InboxList && other.rev == rev && other.items == items && other.read == read
+    override fun equals(other: Any?) =
+        other is InboxList && other.rev == rev && other.items == items && other.read == read && other.core == core
     override fun hashCode() = 31 * (31 * rev.hashCode() + items.hashCode()) + read.hashCode()
 
     companion object {
@@ -25,7 +29,8 @@ class InboxList private constructor(
         fun from(j: JsonValue?): InboxList? {
             val items = j?.get("items")?.array ?: return null
             val rev = j["rev"]?.double ?: return null
-            return InboxList(rev, items.mapNotNull { InboxItem.from(it) }, j, j["read"]?.array.orEmpty().mapNotNull { InboxItem.from(it) })
+            return InboxList(rev, items.mapNotNull { InboxItem.from(it) }, j, j["read"]?.array.orEmpty().mapNotNull { InboxItem.from(it) },
+                j["core"]?.string ?: "")
         }
     }
 }
@@ -70,6 +75,8 @@ data class InboxItem(
         val threadId: String = "", val pane: String = "", val tab: String = "", val workspace: String = "",
         /** A card with no chat of its own opens on its board. */
         val boardId: String = "", val cardId: String = "",
+        /** An agent's chat, the same on every computer that shows it. */
+        val mesh: String = "",
     )
 
     val scheduled: Boolean get() = title.startsWith(CRON) && title.length > CRON.length
@@ -105,7 +112,7 @@ data class InboxItem(
                 j["at"]?.double?.toLong() ?: 0, j["later"]?.double?.toLong() ?: 0, j["lead"]?.bool ?: false,
                 (j["asks"]?.array ?: emptyList()).mapNotNull { InboxAsk.from(it) },
                 Open(o?.get("threadId")?.string ?: "", o?.get("pane")?.string ?: "", o?.get("tab")?.string ?: "", o?.get("workspace")?.string ?: "",
-                    o?.get("boardId")?.string ?: "", o?.get("cardId")?.string ?: ""),
+                    o?.get("boardId")?.string ?: "", o?.get("cardId")?.string ?: "", o?.get("mesh")?.string ?: ""),
                 InboxBoardCard.from(j["card"]), InboxPR.from(j["pr"]), j["seen"]?.bool ?: false,
                 j["readAt"]?.double?.toLong() ?: 0, j["back"]?.bool ?: false,
             )

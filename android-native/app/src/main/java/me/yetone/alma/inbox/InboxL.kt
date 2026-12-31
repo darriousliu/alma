@@ -27,12 +27,14 @@ object InboxL {
     val tea get() = p("Time for a cup of tea", "可以轻松地喝杯茶了", "お茶でも飲んでひと息どうぞ", "느긋하게 차 한잔하세요")
     val past get() = p("Read", "已读", "既読", "읽음")
     val putBack get() = p("Put Back in Inbox", "放回收件箱", "受信箱に戻す", "Inbox로 되돌리기")
+    /** On a row pulled aside, where there is no room for more. */
+    val putBackShort get() = p("Put Back", "放回", "戻す", "되돌리기")
     val readAll get() = p("Mark All Read", "全部已读", "すべて既読にする", "모두 읽음으로 표시")
     val approval get() = p("Asks for permission", "请求你的许可", "許可を求めています", "권한을 요청했어요")
     val question get() = p("Asks you something", "有问题要问你", "質問があります", "질문이 있어요")
     val failed get() = p("Stopped with an error", "出错停下了", "エラーで停止しました", "오류로 멈췄어요")
     val bot get() = p("Personal bot", "个人机器人", "パーソナルボット", "개인 봇")
-    fun offline(computer: String) = p("$computer Offline", "$computer 离线", "$computer オフライン", "$computer 오프라인")
+    fun offline(computer: String) = p("$computer Offline", "$computer 离线", "$computer オフライン", "$computer 오프라인").trim()
 
     // ---- The card ----
     val previous get() = p("Previous", "上一条", "前へ", "이전 항목")

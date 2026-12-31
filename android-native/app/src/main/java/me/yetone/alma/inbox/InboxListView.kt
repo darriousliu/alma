@@ -118,7 +118,7 @@ internal sealed interface InboxLine {
     /** Not keyed by its part: a chat answered and then with a reply to read
      *  moves down, it doesn't leave and come back. */
     data class Row(val row: InboxRow, val part: InboxPart) : InboxLine {
-        override val key get() = row.id
+        override val key get() = row.chat
     }
 
     data class Skeleton(val n: Int) : InboxLine {
@@ -313,7 +313,7 @@ private fun InboxRowView(app: AppModel, r: InboxRow, part: InboxPart, beside: Bo
             trailing = listOfNotNull(
                 when {
                     !acts || past && !r.item.back -> null
-                    past -> SwipeAction(InboxL.putBack, "arrow.uturn.backward", Theme.Swipe.neutral) { Haptics.selection(); inbox.putBack(r) }
+                    past -> SwipeAction(InboxL.putBackShort, "arrow.uturn.backward", Theme.Swipe.neutral) { Haptics.selection(); inbox.putBack(r) }
                     away -> SwipeAction("Back to List", "arrow.uturn.backward", Theme.Swipe.neutral) { Haptics.selection(); inbox.wake(r) }
                     // It stays until a time is picked.
                     else -> SwipeAction("Later", "clock", Theme.Swipe.neutral, stays = true) { Haptics.selection(); putOff(r) }

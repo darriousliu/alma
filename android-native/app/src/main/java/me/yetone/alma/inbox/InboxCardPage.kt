@@ -73,7 +73,7 @@ internal fun InboxCardFollows(app: AppModel, path: NavPath) {
 }
 
 private data class Shown(val row: InboxRow, val ask: InboxAsk?) {
-    val id get() = row.id + "|" + (ask?.id ?: "")
+    val id get() = row.place(ask)
 }
 
 @Composable
