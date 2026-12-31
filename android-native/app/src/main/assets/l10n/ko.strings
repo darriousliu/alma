@@ -2259,6 +2259,14 @@
 "Accent color (#hex)" = "강조 색상 (#hex)";
 "Role / description" = "역할 / 설명";
 "Role file" = "역할 파일";
+"Search, or paste a GitHub link…" = "검색하거나 GitHub 링크 붙여넣기…";
+"Import %@" = "%@ 가져오기";
+"Update %@" = "%@ 업데이트";
+"Paste a GitHub link to import role files" = "GitHub 링크를 붙여넣어 역할 파일을 가져오세요";
+"GitHub has no public repository or branch at this link" = "이 링크에 해당하는 공개 저장소나 브랜치가 GitHub에 없습니다";
+"Too many role files at once. Link to one of the folders instead." = "역할 파일이 너무 많습니다. 폴더 하나의 링크를 사용하세요.";
+"No role files behind this link" = "이 링크에는 역할 파일이 없습니다";
+"GitHub can’t be reached" = "GitHub에 연결할 수 없습니다";
 "Model override (optional)" = "모델 직접 지정 (선택)";
 "Daily budget USD (empty = inherit)" = "일일 예산 USD (비워 두면 상속)";
 "Group Chat Memberships" = "참여 중인 그룹 채팅";

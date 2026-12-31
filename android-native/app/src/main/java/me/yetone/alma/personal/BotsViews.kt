@@ -45,6 +45,7 @@ import me.yetone.alma.design.Ambient
 import me.yetone.alma.design.ambientSwing
 import me.yetone.alma.design.rememberAmbient
 import me.yetone.alma.design.rememberSheetState
+import me.yetone.alma.networking.AlmaApi
 import me.yetone.alma.support.Haptics
 import me.yetone.alma.support.JsonValue
 import me.yetone.alma.support.L10n
@@ -1970,15 +1971,46 @@ internal fun bindableChats(targets: List<GroupTarget>, bound: Set<String>): List
 
 // MARK: - Create Bot & Create Room Pages
 
-/** The computer's role files, to search and take one for a new bot. */
+/** The computer's role files, to search and take one for a new bot. A GitHub
+ *  link in the search brings the role files behind it to the computer. */
 @Composable
-private fun BotRoleSheet(roles: List<BotRole>, picked: BotRole?, onDismiss: () -> Unit, onPick: (BotRole) -> Unit) {
+internal fun BotRoleSheet(
+    api: AlmaApi?,
+    files: BotRoleFiles,
+    onFiles: (BotRoleFiles) -> Unit,
+    picked: BotRole?,
+    onDismiss: () -> Unit,
+    onPick: (BotRole) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val sheet = rememberSheetState()
     var search by remember { mutableStateOf("") }
-    val rows = remember(roles, search) { BotRole.matching(search, roles) }
+    val link = remember(files, search) { if (files.repositories == null) null else BotRole.repository(search) }
+    val rows = remember(files, search) { if (link == null) BotRole.matching(search, files.roles) else emptyList() }
+    var importing by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
     fun close() {
         scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }
+    }
+    fun change(remove: Boolean, repository: String) {
+        if (api == null || importing || removing) return
+        val asked = search
+        if (remove) removing = true else importing = true
+        failure = null
+        scope.launch {
+            try {
+                onFiles(if (remove) api.removeBotRoles(repository) else api.importBotRoles(asked.trim()))
+                if (search == asked) search = ""
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (search == asked) failure = BotRoleFiles.reason(e)
+            } finally {
+                importing = false
+                removing = false
+            }
+        }
     }
     IosSheet(onDismiss = onDismiss, state = sheet, background = Theme.Surface.grouped, grabber = false) {
         Box(Modifier.fillMaxSize().background(Theme.Surface.grouped)) {
@@ -2004,9 +2036,30 @@ private fun BotRoleSheet(roles: List<BotRole>, picked: BotRole?, onDismiss: () -
                         }
                     }
                 }
-                if (rows.isEmpty()) {
+                if (link != null) {
+                    val here = files.has(link)
+                    item(key = "import") {
+                        BotRoleLinkRow(
+                            if (here) "Update $link" else "Import $link",
+                            if (here) "arrow.clockwise" else "arrow.down.circle", importing, separator = here,
+                        ) { change(false, link) }
+                    }
+                    if (here) {
+                        item(key = "remove") {
+                            BotRoleLinkRow("Remove $link", "trash", removing, separator = false) { change(true, link) }
+                        }
+                    }
+                    failure?.let {
+                        item(key = "failure") {
+                            T(it, IosFont.footnote, Theme.Text.destructive, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                        }
+                    }
+                } else if (rows.isEmpty()) {
                     item(key = "none") {
-                        T("No results", IosFont.subheadline, Theme.Text.secondary, Modifier.fillMaxWidth().padding(24.dp), align = TextAlign.Center)
+                        T(
+                            if (files.roles.isEmpty() && search.isBlank()) "Paste a GitHub link to import role files" else "No results",
+                            IosFont.subheadline, Theme.Text.secondary, Modifier.fillMaxWidth().padding(24.dp), align = TextAlign.Center,
+                        )
                     }
                 }
             }
@@ -2017,8 +2070,27 @@ private fun BotRoleSheet(roles: List<BotRole>, picked: BotRole?, onDismiss: () -
                 inSheet = true,
                 leading = { NavCircleButton("xmark", "Close") { close() } },
             )
-            SearchField(search, { search = it }, modifier = Modifier.padding(top = 62.dp, start = 16.dp, end = 16.dp))
+            SearchField(
+                search,
+                {
+                    search = it
+                    failure = null
+                },
+                prompt = if (files.repositories == null) "Search" else "Search, or paste a GitHub link…",
+                modifier = Modifier.padding(top = 62.dp, start = 16.dp, end = 16.dp),
+            )
         }
+    }
+}
+
+@Composable
+private fun BotRoleLinkRow(title: String, icon: String, busy: Boolean, separator: Boolean, onClick: () -> Unit) {
+    IosRow(onClick = onClick, separator = separator) {
+        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+            if (busy) Spinner() else Sym(icon, 17.dp, Sys.secondaryLabel)
+        }
+        Spacer(Modifier.width(10.dp))
+        T(title, IosFont.body, Theme.Text.primary, Modifier.weight(1f), maxLines = 1)
     }
 }
 
@@ -2037,16 +2109,23 @@ private fun CreateBotPage(
     var avatar by remember { mutableStateOf("f:orb:calm") }
     var color by remember { mutableStateOf(BOT_AVATAR_DEFAULT_HEX) }
     var description by remember { mutableStateOf("") }
-    var roles by remember { mutableStateOf<List<BotRole>>(emptyList()) }
+    var files by remember { mutableStateOf(BotRoleFiles()) }
     var role by remember { mutableStateOf<BotRole?>(null) }
     var pickingRole by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(app.api) {
-        app.api?.let { api -> runCatching { api.botRoles() }.getOrNull()?.let { roles = it } }
+        app.api?.let { api -> runCatching { api.botRoles() }.getOrNull()?.let { files = it } }
     }
     if (pickingRole) {
-        BotRoleSheet(roles, role, onDismiss = { pickingRole = false }) { r ->
+        BotRoleSheet(
+            app.api, files,
+            onFiles = {
+                files = it
+                if (role !in it.roles) role = null // gone with its repository
+            },
+            role, onDismiss = { pickingRole = false },
+        ) { r ->
             // Its text becomes the bot's personality on the computer. Picked
             // again, it is let go.
             if (role == r) {
@@ -2073,7 +2152,7 @@ private fun CreateBotPage(
                 BotAvatarPicker(avatar, { avatar = it }, color, { color = it }, "new")
             }
             IosSection(header = "Custom Bot") {
-                if (roles.isNotEmpty()) {
+                if (files.roles.isNotEmpty() || files.repositories != null) {
                     IosRow(onClick = { pickingRole = true }) {
                         T("Role file", IosFont.body, Theme.Text.primary)
                         Spacer(Modifier.width(12.dp))
