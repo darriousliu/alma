@@ -18,9 +18,11 @@ class InboxList private constructor(
     /** Which computer's agents these are: [InboxItem.Open.mesh] begins with
      *  it. Empty from an Alma that doesn't say. */
     val core: String,
+    /** This Alma can say once a day what waits ([AppSettings.inboxReminder]). */
+    val daily: Boolean,
 ) {
     override fun equals(other: Any?) =
-        other is InboxList && other.rev == rev && other.items == items && other.read == read && other.core == core
+        other is InboxList && other.rev == rev && other.items == items && other.read == read && other.core == core && other.daily == daily
     override fun hashCode() = 31 * (31 * rev.hashCode() + items.hashCode()) + read.hashCode()
 
     companion object {
@@ -30,7 +32,7 @@ class InboxList private constructor(
             val items = j?.get("items")?.array ?: return null
             val rev = j["rev"]?.double ?: return null
             return InboxList(rev, items.mapNotNull { InboxItem.from(it) }, j, j["read"]?.array.orEmpty().mapNotNull { InboxItem.from(it) },
-                j["core"]?.string ?: "")
+                j["core"]?.string ?: "", j["daily"]?.bool == true)
         }
     }
 }

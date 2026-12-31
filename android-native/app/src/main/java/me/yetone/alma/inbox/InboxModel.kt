@@ -104,6 +104,9 @@ class InboxModel(private val scope: CoroutineScope, private val clock: () -> Lon
     var available by mutableStateOf(runCatching { Defaults.bool(AVAILABLE) }.getOrDefault(false)); private set
     /** Computers that can't be reached: their rows can only be looked at. */
     var offline by mutableStateOf<Set<String>>(emptySet()); private set
+    /** Computers that can say once a day what waits: older ones have nothing
+     *  to set. */
+    var daily by mutableStateOf<Set<String>>(emptySet()); private set
     /** A list came, from a computer or from disk; until then there is no
      *  saying that nothing waits. */
     var loaded by mutableStateOf(false); private set
@@ -184,6 +187,7 @@ class InboxModel(private val scope: CoroutineScope, private val clock: () -> Lon
         val now = InboxParts.of(lists.rows.filter { it.id !in gone }, clock(), lists.past.filter { it.id !in gone })
         if (now != parts) parts = now
         offline = feeds.values.filter { it.offline }.map { it.computer }.toSet()
+        daily = feeds.values.filter { it.list?.daily == true }.map { it.computer }.toSet()
         if (!loaded && feeds.values.any { it.list != null }) loaded = true
         if (feeds.values.any { it.supported == true }) keep(true)
         else if (feeds.isNotEmpty() && feeds.values.all { it.supported == false }) keep(false)

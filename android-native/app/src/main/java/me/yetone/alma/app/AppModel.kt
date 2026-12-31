@@ -334,8 +334,10 @@ class AppModel private constructor(
     var requestedPush = false
     /** …and to put it over the inbox, where its row was tapped. */
     var requestedOverInbox = false
-    /** Set to bring the inbox up on the card it is at. */
-    var requestedInbox by mutableStateOf(false)
+    /** The inbox is asked for by a tapped notification: a chat's own card,
+     *  or, by the daily reminder, the list. */
+    enum class InboxRequest { Card, List }
+    var requestedInbox by mutableStateOf<InboxRequest?>(null)
     /** What a launcher shortcut asked for (Shortcuts.kt); ThreadsView
      *  opens the page and hands the composer its part. */
     var pendingIntent by mutableStateOf<PendingShortcut?>(null)
@@ -678,7 +680,7 @@ class AppModel private constructor(
         requestedThreadId = null
         requestedPush = false
         requestedOverInbox = false
-        requestedInbox = false
+        requestedInbox = null
         composerIntent = null
         shareDraft = null
         landOnAnswerThreadId = null
@@ -1168,10 +1170,10 @@ class AppModel private constructor(
     fun openInInbox(ref: String, mac: String?, orElse: () -> Unit) {
         val computer = if (mac.isNullOrEmpty()) pairing?.id else pairings.firstOrNull { it.pushKey == mac }?.id
         if (computer == null || isAside || !unreadOpensInbox || !inboxShown) return orElse()
-        if (inbox.open(computer, ref)) { requestedInbox = true; return }
+        if (inbox.open(computer, ref)) { requestedInbox = InboxRequest.Card; return }
         scope.launch {
             inbox.feeds[computer]?.refreshed()
-            if (inbox.open(computer, ref)) requestedInbox = true else orElse()
+            if (inbox.open(computer, ref)) requestedInbox = InboxRequest.Card else orElse()
         }
     }
 
@@ -2185,20 +2187,32 @@ class AppModel private constructor(
         settings = settings.copy(unreadOpensInbox = inbox)
         settingsFresh = true
         Defaults.set(UNREAD_OPENS_INBOX, inbox)
-        val edit = ++unreadOpensEdits
+        saveInboxSetting { it.setUnreadOpens(inbox) }
+    }
+
+    /** When the computer says once a day what waits ("HH:MM", "" never). */
+    fun setInboxReminder(at: String) {
+        settings = settings.copy(inboxReminder = at)
+        settingsFresh = true
+        saveInboxSetting { it.setInboxReminder(at) }
+    }
+
+    /** Sent one after another; only the last one's answer is taken, what was
+     *  picked since would jump back. */
+    private fun saveInboxSetting(send: suspend (AlmaApi) -> AppSettings) {
+        val edit = ++inboxSettingEdits
         val api = api ?: return
-        val before = unreadOpensSave
-        unreadOpensSave = scope.launch {
+        val before = inboxSettingSave
+        inboxSettingSave = scope.launch {
             before?.join()
-            fun current() = edit == unreadOpensEdits && this@AppModel.api === api
-            if (!current()) return@launch
-            val updated = runCatching { api.setUnreadOpens(inbox) }.getOrNull()
-            if (!current()) return@launch
+            if (this@AppModel.api !== api) return@launch
+            val updated = runCatching { send(api) }.getOrNull()
+            if (edit != inboxSettingEdits || this@AppModel.api !== api) return@launch
             if (updated != null) adoptSettings(updated) else refreshSettings()
         }
     }
-    private var unreadOpensEdits = 0
-    private var unreadOpensSave: kotlinx.coroutines.Job? = null
+    private var inboxSettingEdits = 0
+    private var inboxSettingSave: kotlinx.coroutines.Job? = null
 
     /** Settings → Tool Model or Live translation → Model
      *  (settings/BackgroundModel.kt); null: none set. Two picked in a row are

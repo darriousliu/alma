@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.yetone.alma.agents.LaterChoice
@@ -176,6 +178,15 @@ internal fun InboxList(app: AppModel, beside: Boolean, modifier: Modifier = Modi
     val lines = InboxLine.of(inbox)
     var refreshing by remember { mutableStateOf(false) }
     var putOff by remember { mutableStateOf<InboxRow?>(null) }
+    // The daily reminder has done its job once the list is seen. The list is
+    // built ahead behind the other tabs, and is still there after a while away.
+    val seen = me.yetone.alma.design.rememberOnScreen()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            snapshotFlow { seen.value }.collect { if (it) me.yetone.alma.app.PushCenter.removeReminder() }
+        }
+    }
 
     Box(modifier.fillMaxSize()) {
         PullToRefreshBox(

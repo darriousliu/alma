@@ -92,6 +92,7 @@ object InboxL {
 
     // ---- Settings ----
     val unreadOpens get() = p("Tapping an Unread Message", "点未读消息时", "未読メッセージをタップ", "읽지 않은 메시지를 탭하면")
+    val daily get() = p("Daily Inbox Reminder", "每日收件箱提醒", "受信箱の毎日のリマインダー", "매일 Inbox 알림")
     val opensChat get() = p("Opens the Chat", "打开对话", "チャットを開く", "채팅 열기")
     val opensInbox get() = p("Shows It in the Inbox", "在收件箱里看", "受信箱で表示", "Inbox에서 보기")
 }
