@@ -1114,9 +1114,10 @@ class AppModel private constructor(
 
     /** Design mockups: the computer on screen's agents, with no computer;
      *  [asBackend]: its backend answers the pages too (a chat's transcript). */
-    internal fun devUseAgents(model: AgentsModel, asBackend: Boolean = false) {
+    internal fun devUseAgents(model: AgentsModel, asBackend: Boolean = false, pictures: Boolean = false) {
         agents = model
         if (asBackend) backend = model.backend
+        if (pictures) api = AlmaApi(model.backend)
     }
 
     fun disconnect() {
