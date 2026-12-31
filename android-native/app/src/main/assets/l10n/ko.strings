@@ -982,6 +982,8 @@
 "Mon" = "월";
 "Monthly on the %@" = "매월 %@";
 "New chat" = "새 채팅";
+"Use all skills again" = "모든 Skill 다시 사용";
+"This chat uses only %@" = "이 대화는 %@만 사용해요";
 "No matches for /%@" = "/%@ 검색 결과가 없어요";
 "No voice from the Mac (HTTP %lld)" = "Mac에서 음성을 받지 못했어요(HTTP %lld)";
 "Nothing matches “%@”" = "\"%@\" 검색 결과가 없어요";

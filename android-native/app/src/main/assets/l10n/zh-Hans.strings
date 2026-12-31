@@ -977,6 +977,8 @@
 "Mon" = "周一";
 "Monthly on the %@" = "每月 %@";
 "New chat" = "新对话";
+"Use all skills again" = "重新使用全部技能";
+"This chat uses only %@" = "这个对话只使用 %@";
 "No matches for /%@" = "没有匹配 /%@ 的命令";
 "No voice from the Mac (HTTP %lld)" = "Mac 未返回语音（HTTP %lld）";
 "Nothing matches “%@”" = "没有匹配“%@”的内容";
