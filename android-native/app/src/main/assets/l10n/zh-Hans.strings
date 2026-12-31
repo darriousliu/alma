@@ -1728,6 +1728,7 @@
 "Color (#hex)" = "颜色（#hex）";
 "Accent color (#hex)" = "主题色（#hex）";
 "Role / description" = "角色 / 描述";
+"Role file" = "角色文件";
 "Model override (optional)" = "指定模型（可选）";
 "Daily budget USD (empty = inherit)" = "每日预算（美元，留空继承默认）";
 "Group Chat Memberships" = "群聊成员关系";

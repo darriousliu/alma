@@ -2256,6 +2256,7 @@
 "Color (#hex)" = "색상 (#hex)";
 "Accent color (#hex)" = "강조 색상 (#hex)";
 "Role / description" = "역할 / 설명";
+"Role file" = "역할 파일";
 "Model override (optional)" = "모델 직접 지정 (선택)";
 "Daily budget USD (empty = inherit)" = "일일 예산 USD (비워 두면 상속)";
 "Group Chat Memberships" = "참여 중인 그룹 채팅";
