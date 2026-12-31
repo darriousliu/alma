@@ -447,7 +447,7 @@ data class BotRoom(
             val threadId = j["threadId"]?.string ?: return null
             return BotRoom(
                 threadId = threadId,
-                title = j["title"]?.string ?: "Bot Room",
+                title = j["title"]?.string ?: L10n.tr("Bot Room"),
                 description = j["description"]?.string ?: "",
                 mode = j["mode"]?.string ?: "lead",
                 maxConsecutiveTurns = j["maxConsecutiveTurns"]?.int ?: 8,

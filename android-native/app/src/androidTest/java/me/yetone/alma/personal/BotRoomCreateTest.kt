@@ -138,15 +138,15 @@ class BotRoomCreateTest {
         }
         rule.waitForIdle()
         rule.onNodeWithContentDescription(L10n.tr("Manage room members")).performClick()
-        shows("@ann · GPT-5.6")
-        rule.onNodeWithText("@ben · Claude Opus 5.6").assertExists()
+        shows("@ann · Alma · GPT-5.6")
+        rule.onNodeWithText("@ben · Alma · Claude Opus 5.6").assertExists()
         save("room-members-$tag")
         rule.onNodeWithText(L10n.tr("Create Bot")).performScrollTo().performClick()
         rule.waitUntil(8_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         save("room-create-$tag")
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Zoe")
         rule.onAllNodesWithText(L10n.tr("Create Bot")).onLast().performScrollTo().performClick()
-        shows("@zoe · Claude Opus 5.6")
+        shows("@zoe · Alma · Claude Opus 5.6")
         assertEquals(listOf("/api/bots Zoe", "/api/rooms/r/members new"), c.asked.filter { it.startsWith("/api/bots") || it.contains("/members") })
         rule.waitUntil(8_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty() }
         save("room-joined-$tag")
@@ -179,6 +179,8 @@ class BotRoomCreateTest {
         shows(L10n.tr("Import me/team"))
         rule.onNodeWithText(L10n.tr("Import me/team")).performClick()
         shows("Reality Checker")
+        // Somebody's words stay theirs in every UI language (postmortem 841).
+        shows("Asks for proof before anything is called done")
         save("role-imported-$tag")
         search.performTextInput("github.com/me/team")
         shows(L10n.tr("Update me/team"))

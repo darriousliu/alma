@@ -1707,7 +1707,7 @@ private fun ThreadRowText(
                 favoritePending == true -> Sym("star", IosFont.caption2, Theme.Status.star)
                 favoritePending == null && thread.isFavorited -> Sym("star.fill", IosFont.caption2, Theme.Status.star)
             }
-            T(thread.displayTitle, if (unread || waiting != null) RowTitleUnread else RowTitle, Theme.Text.primary, maxLines = 1)
+            T(thread.displayTitle, if (unread || waiting != null) RowTitleUnread else RowTitle, Theme.Text.primary, maxLines = 1, verbatim = true)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             val secondary = Sys.secondaryLabel

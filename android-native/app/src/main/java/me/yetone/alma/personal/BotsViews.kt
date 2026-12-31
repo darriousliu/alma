@@ -195,7 +195,7 @@ fun BotAuthorHeader(author: BotAuthorMeta, modifier: Modifier = Modifier, mood: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BotAvatarCircle(avatar = author.avatar, colorHex = author.color, size = 20.dp, seed = seed, mood = mood)
-        T(author.name, IosFont.footnote.copy(fontWeight = FontWeight.SemiBold), tint, maxLines = 1)
+        T(author.name, IosFont.footnote.copy(fontWeight = FontWeight.SemiBold), tint, maxLines = 1, verbatim = true)
         T(author.ran ?: "@${author.slug}", IosFont.caption2, Theme.Text.tertiary, maxLines = 1)
     }
 }
@@ -306,7 +306,7 @@ private fun GoalTaskRow(app: AppModel, task: BotGoalTask, busy: Boolean, onDone:
     ) {
         Sym(icon, 14.dp, iconColor)
         Column(Modifier.weight(1f)) {
-            T(task.title, IosFont.caption.copy(fontWeight = FontWeight.Medium), Theme.Text.primary, maxLines = 2)
+            T(task.title, IosFont.caption.copy(fontWeight = FontWeight.Medium), Theme.Text.primary, maxLines = 2, verbatim = true)
             T(
                 "@${owner?.slug ?: task.ownerBotId} · ${botTaskStatusLabel(task.status)}${task.resultSummary?.let { " · $it" } ?: ""}",
                 IosFont.caption2,
@@ -531,7 +531,7 @@ fun BotRoomBannerView(app: AppModel, room: BotRoom, modifier: Modifier = Modifie
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            T(goal.title, IosFont.subheadline.copy(fontWeight = FontWeight.SemiBold), Theme.Text.primary)
+                            T(goal.title, IosFont.subheadline.copy(fontWeight = FontWeight.SemiBold), Theme.Text.primary, verbatim = true)
                             if (goal.objective.isNotEmpty()) {
                                 T(goal.objective, IosFont.caption, Theme.Text.secondary, maxLines = 4)
                             }
@@ -658,7 +658,7 @@ private fun RoomMembersSheet(app: AppModel, room: BotRoom, onDismiss: () -> Unit
                             BotAvatarCircle(avatar = m.avatar, colorHex = m.color, size = 28.dp, seed = m.slug)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                T(m.name, IosFont.body, Theme.Text.primary, maxLines = 1)
+                                T(m.name, IosFont.body, Theme.Text.primary, maxLines = 1, verbatim = true)
                                 T(caption(m), IosFont.caption, Sys.secondaryLabel, maxLines = 1)
                             }
                             if (room.members.size > 1) {
@@ -698,7 +698,7 @@ private fun RoomMembersSheet(app: AppModel, room: BotRoom, onDismiss: () -> Unit
                             BotAvatarCircle(avatar = b.avatar, colorHex = b.color, size = 28.dp, seed = b.slug)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                T(b.name, IosFont.body, Theme.Text.primary, maxLines = 1)
+                                T(b.name, IosFont.body, Theme.Text.primary, maxLines = 1, verbatim = true)
                                 T(caption(b), IosFont.caption, Sys.secondaryLabel, maxLines = 1)
                             }
                             Sym("plus", 15.dp, Theme.accent)
@@ -1126,7 +1126,7 @@ private fun BotsDirectoryRoot(
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     BotAvatarCircle(avatar = prop.avatar, colorHex = prop.color, size = 28.dp, seed = prop.name)
                                     Column(Modifier.weight(1f)) {
-                                        T(prop.name, IosFont.subheadline.copy(fontWeight = FontWeight.SemiBold), Theme.Text.primary)
+                                        T(prop.name, IosFont.subheadline.copy(fontWeight = FontWeight.SemiBold), Theme.Text.primary, verbatim = true)
                                         if (prop.description.isNotEmpty()) {
                                             T(prop.description, IosFont.caption, Sys.secondaryLabel)
                                         }
@@ -1194,7 +1194,7 @@ private fun BotsDirectoryRoot(
                                 }
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    T(room.title, IosFont.body.copy(fontWeight = FontWeight.Medium), Theme.Text.primary, maxLines = 1)
+                                    T(room.title, IosFont.body.copy(fontWeight = FontWeight.Medium), Theme.Text.primary, maxLines = 1, verbatim = true)
                                     val slugs = room.members.joinToString(", ") { "@${it.slug}" }
                                     T(
                                         "$slugs${if (room.paused) " · ${L10n.tr("Paused")}" else ""}",
@@ -1343,7 +1343,7 @@ private fun BotDirectoryRowContent(
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                T(bot.name, IosFont.body.copy(fontWeight = FontWeight.Medium), Theme.Text.primary, maxLines = 1)
+                T(bot.name, IosFont.body.copy(fontWeight = FontWeight.Medium), Theme.Text.primary, maxLines = 1, verbatim = true)
                 if (bot.isDefault) {
                     T(
                         "Default",
@@ -1610,7 +1610,7 @@ private fun BotDetailPage(
                 channels.forEach { ch ->
                     IosRow(separator = true) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            T(ch.displayName, IosFont.subheadline.copy(fontWeight = FontWeight.Medium), Theme.Text.primary, maxLines = 1)
+                            T(ch.displayName, IosFont.subheadline.copy(fontWeight = FontWeight.Medium), Theme.Text.primary, maxLines = 1, verbatim = true)
                             T(botPlatformLabel(ch.platform), IosFont.caption, Sys.secondaryLabel, maxLines = 1)
                         }
                         PillButton("Unbind", tint = Sys.red, enabled = !busy) {
@@ -1650,7 +1650,7 @@ private fun BotDetailPage(
                     groups.forEach { g ->
                         IosRow(separator = true) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                T(g.targetName, IosFont.subheadline.copy(fontWeight = FontWeight.Medium), Theme.Text.primary, maxLines = 1)
+                                T(g.targetName, IosFont.subheadline.copy(fontWeight = FontWeight.Medium), Theme.Text.primary, maxLines = 1, verbatim = true)
                                 T("${botPlatformLabel(g.platform)} · ${L10n.tr(g.modeLabel)}", IosFont.caption, Sys.secondaryLabel, maxLines = 1)
                             }
                             PillButton("Leave", tint = Sys.red, enabled = !busy) {
@@ -1689,7 +1689,7 @@ private fun BotDetailPage(
         }
 
         NavBar(
-            title = { NavTitle(name) },
+            title = { NavTitle(name, verbatim = true) },
             modifier = Modifier.consumeWindowInsets(WindowInsets.statusBars),
             scrollEdge = Theme.Surface.grouped,
             inSheet = true,
@@ -1793,7 +1793,7 @@ private fun JoinGroupSheet(app: AppModel, bot: BotProfile, onJoined: () -> Unit,
                                 },
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    T(target.targetName, IosFont.body, Theme.Text.primary, maxLines = 1)
+                                    T(target.targetName, IosFont.body, Theme.Text.primary, maxLines = 1, verbatim = true)
                                     T("${botPlatformLabel(target.platform)} · ${botTargetKindLabel(target.targetKind)}", IosFont.caption, Sys.secondaryLabel, maxLines = 1)
                                 }
                                 Sym("plus", 15.dp, Theme.accent)
@@ -1911,7 +1911,7 @@ private fun BindChannelSheet(
                                 onClick = { if (!busy) bind(t.platform, t.targetId, t.targetName) },
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    T(t.targetName, IosFont.body, Theme.Text.primary, maxLines = 1)
+                                    T(t.targetName, IosFont.body, Theme.Text.primary, maxLines = 1, verbatim = true)
                                     T(
                                         owner?.let { "${botPlatformLabel(t.platform)} · $it" } ?: botPlatformLabel(t.platform),
                                         IosFont.caption,
@@ -2027,8 +2027,8 @@ internal fun BotRoleSheet(
                         separator = r != rows.last(),
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            T(r.file, IosFont.body, Theme.Text.primary, maxLines = 1)
-                            if (r.summary.isNotEmpty()) T(r.summary, IosFont.caption, Sys.secondaryLabel, maxLines = 2)
+                            T(r.file, IosFont.body, Theme.Text.primary, maxLines = 1, verbatim = true)
+                            if (r.summary.isNotEmpty()) T(r.summary, IosFont.caption, Sys.secondaryLabel, maxLines = 2, verbatim = true)
                         }
                         if (r == picked) {
                             Spacer(Modifier.width(10.dp))
@@ -2156,7 +2156,7 @@ private fun CreateBotPage(
                     IosRow(onClick = { pickingRole = true }) {
                         T("Role file", IosFont.body, Theme.Text.primary)
                         Spacer(Modifier.width(12.dp))
-                        T(role?.name.orEmpty(), IosFont.body, Sys.secondaryLabel, Modifier.weight(1f), align = TextAlign.End, maxLines = 1)
+                        T(role?.name.orEmpty(), IosFont.body, Sys.secondaryLabel, Modifier.weight(1f), align = TextAlign.End, maxLines = 1, verbatim = true)
                         Spacer(Modifier.width(6.dp))
                         Sym("chevron.right", 13.dp, Sys.tertiaryLabel)
                     }
@@ -2292,7 +2292,7 @@ private fun CreateRoomPage(
                         BotAvatarCircle(avatar = bot.avatar, colorHex = bot.color, size = 28.dp, seed = bot.slug)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            T(bot.name, IosFont.body, Theme.Text.primary, maxLines = 1)
+                            T(bot.name, IosFont.body, Theme.Text.primary, maxLines = 1, verbatim = true)
                             T("@${bot.slug}", IosFont.caption, Sys.secondaryLabel, maxLines = 1)
                         }
                         Sym(if (selected) "checkmark.circle.fill" else "circle", 18.dp, if (selected) Theme.accent else Sys.tertiaryLabel)
