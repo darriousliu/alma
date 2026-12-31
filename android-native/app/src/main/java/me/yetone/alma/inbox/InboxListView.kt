@@ -141,7 +141,8 @@ internal sealed interface InboxLine {
                 if (rows.isEmpty()) continue
                 val open = inbox.isOpen(p)
                 // Work that was looked at stays, and isn't counted as new.
-                out += Head(p, if (p == InboxPart.Review) inbox.news(p) else rows.size, open, out.isEmpty())
+                // What was read isn't counted at all: nobody is behind on it.
+                out += Head(p, if (p == InboxPart.Review || p == InboxPart.Past) inbox.news(p) else rows.size, open, out.isEmpty())
                 if (open) rows.mapTo(out) { Row(it, p) }
             }
             return out
@@ -235,7 +236,7 @@ private fun Nothing(alone: Boolean) {
 
 @Composable
 private fun Head(inbox: InboxModel, line: InboxLine.Head) {
-    val folds = line.part == InboxPart.Older || line.part == InboxPart.Later
+    val folds = line.part != InboxPart.Decide && line.part != InboxPart.Review
     val color = Theme.Text.tertiary
     val style = IosFont.footnote.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
     Row(
@@ -253,6 +254,7 @@ private fun Head(inbox: InboxModel, line: InboxLine.Head) {
                 InboxPart.Review -> InboxL.review
                 InboxPart.Older -> InboxL.older
                 InboxPart.Later -> InboxL.later
+                InboxPart.Past -> InboxL.past
             },
             style, color, Modifier.semantics { heading() }, maxLines = 1,
         )
@@ -283,6 +285,10 @@ private fun Skeleton(i: Int) {
     }
 }
 
+/** A row that was read: back to those that wait. */
+internal fun backMenu(inbox: InboxModel, row: InboxRow) =
+    MenuItem(InboxL.putBack, "arrow.uturn.backward") { Haptics.selection(); inbox.putBack(row) }
+
 /** "Later ▸ when", for a row's menu and the card's. */
 internal fun laterMenu(inbox: InboxModel, row: InboxRow) = MenuItem(
     "Later", "clock",
@@ -298,6 +304,7 @@ private fun InboxRowView(app: AppModel, r: InboxRow, part: InboxPart, beside: Bo
     val acts = inbox.canAct(r)
     val review = r.item.group == InboxItem.Group.Review
     val away = part == InboxPart.Later
+    val past = r.item.group == InboxItem.Group.Read
     Box(Modifier.contextMenuAnchor(anchor).testTag("inboxRow-${r.item.key}")) {
         SwipeRow(
             leading = listOfNotNull(
@@ -305,7 +312,8 @@ private fun InboxRowView(app: AppModel, r: InboxRow, part: InboxPart, beside: Bo
             ),
             trailing = listOfNotNull(
                 when {
-                    !acts -> null
+                    !acts || past && !r.item.back -> null
+                    past -> SwipeAction(InboxL.putBack, "arrow.uturn.backward", Theme.Swipe.neutral) { Haptics.selection(); inbox.putBack(r) }
                     away -> SwipeAction("Back to List", "arrow.uturn.backward", Theme.Swipe.neutral) { Haptics.selection(); inbox.wake(r) }
                     // It stays until a time is picked.
                     else -> SwipeAction("Later", "clock", Theme.Swipe.neutral, stays = true) { Haptics.selection(); putOff(r) }
@@ -330,7 +338,8 @@ private fun InboxRowView(app: AppModel, r: InboxRow, part: InboxPart, beside: Bo
                 r.item.pr?.let { pr -> MenuItem(InboxL.openPR(pr.number), "arrow.triangle.pull") { runCatching { uri.openUri(pr.url) } } },
                 if (acts && review) MenuItem(r.item.doneTitle, "checkmark") { inbox.done(r) } else null,
                 when {
-                    !acts -> null
+                    !acts || past && !r.item.back -> null
+                    past -> backMenu(inbox, r)
                     away -> MenuItem("Back to List", "arrow.uturn.backward") { inbox.wake(r) }
                     else -> laterMenu(inbox, r)
                 },
@@ -351,6 +360,8 @@ private fun Modifier.picked(fill: Color) = drawBehind {
  *  asks or how its reply begins, with whose it is at the end of that line. */
 @Composable
 private fun InboxRowContent(app: AppModel, r: InboxRow, offline: Boolean, modifier: Modifier = Modifier) {
+    // What was read is quieter than what waits, and still easy to read.
+    val past = r.item.group == InboxItem.Group.Read
     Column(
         modifier.fillMaxWidth()
             .padding(horizontal = ChatHome.margin, vertical = 9.dp)
@@ -359,17 +370,17 @@ private fun InboxRowContent(app: AppModel, r: InboxRow, offline: Boolean, modifi
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
             Words(
-                r.item.name, IosFont.callout.copy(fontWeight = if (r.item.seen) FontWeight.Normal else FontWeight.Medium),
-                Theme.Text.primary, Modifier.weight(1f), maxLines = 1,
+                r.item.name, IosFont.callout.copy(fontWeight = if (r.item.seen || past) FontWeight.Normal else FontWeight.Medium),
+                if (past) Theme.Text.secondary else Theme.Text.primary, Modifier.weight(1f), maxLines = 1,
             )
             Words(
-                if (r.item.later > 0) LaterChoice.`when`(Instant.ofEpochMilli(r.item.later)) else Lead.ago(r.item.at, halfMinute()),
+                if (r.item.later > 0) LaterChoice.`when`(Instant.ofEpochMilli(r.item.later)) else Lead.ago(if (past) r.item.readAt else r.item.at, halfMinute()),
                 IosFont.footnote.copy(fontSize = 12.5.sp, fontFeatureSettings = "tnum"), Theme.Text.tertiary, maxLines = 1,
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            Words(InboxText.line(app, r, offline), IosFont.footnote.copy(fontSize = 13.5.sp), Theme.Text.secondary, Modifier.weight(1f), maxLines = 1)
-            InboxMark(app, r, 16.dp)
+            Words(InboxText.line(app, r, offline), IosFont.footnote.copy(fontSize = 13.5.sp), if (past) Theme.Text.tertiary else Theme.Text.secondary, Modifier.weight(1f), maxLines = 1)
+            Box(Modifier.alpha(if (past) 0.6f else 1f)) { InboxMark(app, r, 16.dp) }
         }
     }
 }

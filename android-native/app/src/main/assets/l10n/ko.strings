@@ -2665,6 +2665,8 @@
 "Another workspace needs you" = "다른 워크스페이스에서 확인이 필요합니다";
 "inbox.decide" = "결정 필요";
 "inbox.review" = "읽을 항목";
+"inbox.read" = "읽음";
+"inbox.putBack" = "Inbox로 되돌리기";
 "inbox.previous" = "이전 항목";
 "inbox.next" = "다음 항목";
 "Congrats, you're all done" = "축하해요, 할 일이 없어요";

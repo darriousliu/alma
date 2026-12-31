@@ -11,9 +11,13 @@ import me.yetone.alma.support.JsonValue
 
 /** GET /api/inbox, and what every write answers with. [json]: as it came,
  *  for the copy on disk (InboxFeed). */
-class InboxList private constructor(val rev: Double, val items: List<InboxItem>, val json: JsonValue) {
-    override fun equals(other: Any?) = other is InboxList && other.rev == rev && other.items == items
-    override fun hashCode() = 31 * rev.hashCode() + items.hashCode()
+class InboxList private constructor(
+    val rev: Double, val items: List<InboxItem>, val json: JsonValue,
+    /** What was read or dealt with, for looking at it again; not in [items]. */
+    val read: List<InboxItem>,
+) {
+    override fun equals(other: Any?) = other is InboxList && other.rev == rev && other.items == items && other.read == read
+    override fun hashCode() = 31 * (31 * rev.hashCode() + items.hashCode()) + read.hashCode()
 
     companion object {
         /** Null when it isn't an inbox: an older Alma answers a route it
@@ -21,7 +25,7 @@ class InboxList private constructor(val rev: Double, val items: List<InboxItem>,
         fun from(j: JsonValue?): InboxList? {
             val items = j?.get("items")?.array ?: return null
             val rev = j["rev"]?.double ?: return null
-            return InboxList(rev, items.mapNotNull { InboxItem.from(it) }, j)
+            return InboxList(rev, items.mapNotNull { InboxItem.from(it) }, j, j["read"]?.array.orEmpty().mapNotNull { InboxItem.from(it) })
         }
     }
 }
@@ -52,8 +56,13 @@ data class InboxItem(
     val pr: InboxPR? = null,
     /** Looked at, and still waiting: quiet until something changes. */
     val seen: Boolean = false,
+    /** When it was read or dealt with, Unix ms; 0 while it waits. */
+    val readAt: Long = 0,
+    /** Read, and can go back to the list. */
+    val back: Boolean = false,
 ) {
-    enum class Group { Decide, Review }
+    /** [Read] is kept for looking at it again: none of it waits. */
+    enum class Group { Decide, Review, Read }
     enum class Source { Alma, Bot, Herdr, Board }
     enum class Kind { Question, Approval, Screen, Expired, Legion, Run, Reply, Failed, Card, Pr }
 
@@ -98,6 +107,7 @@ data class InboxItem(
                 Open(o?.get("threadId")?.string ?: "", o?.get("pane")?.string ?: "", o?.get("tab")?.string ?: "", o?.get("workspace")?.string ?: "",
                     o?.get("boardId")?.string ?: "", o?.get("cardId")?.string ?: ""),
                 InboxBoardCard.from(j["card"]), InboxPR.from(j["pr"]), j["seen"]?.bool ?: false,
+                j["readAt"]?.double?.toLong() ?: 0, j["back"]?.bool ?: false,
             )
         }
     }

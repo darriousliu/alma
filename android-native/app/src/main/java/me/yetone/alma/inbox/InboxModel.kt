@@ -41,7 +41,7 @@ data class InboxRow(val computer: String, val item: InboxItem) {
  *  only something to read. */
 data class InboxBadge(val count: Int = 0, val dot: Boolean = false)
 
-enum class InboxPart { Decide, Review, Older, Later }
+enum class InboxPart { Decide, Review, Older, Later, Past }
 
 /** Every computer's rows in the order they are dealt with. */
 data class InboxParts(
@@ -50,12 +50,15 @@ data class InboxParts(
     /** Unread for more than a week. */
     val older: List<InboxRow> = emptyList(),
     val later: List<InboxRow> = emptyList(),
+    /** Read, or dealt with: not in [all], as none of it waits. */
+    val past: List<InboxRow> = emptyList(),
 ) {
     operator fun get(p: InboxPart) = when (p) {
         InboxPart.Decide -> decide
         InboxPart.Review -> review
         InboxPart.Older -> older
         InboxPart.Later -> later
+        InboxPart.Past -> past
     }
 
     val isEmpty: Boolean get() = decide.isEmpty() && review.isEmpty() && older.isEmpty() && later.isEmpty()
@@ -69,13 +72,15 @@ data class InboxParts(
 
         /** What has waited longest first, then the newest replies. Two of the
          *  same moment keep their order: it never flickers. */
-        fun of(rows: List<InboxRow>, now: Long): InboxParts {
+        fun of(rows: List<InboxRow>, now: Long, past: List<InboxRow> = emptyList()): InboxParts {
+            val live = rows.mapTo(HashSet()) { it.id }
             val (put, here) = rows.partition { it.item.later > 0 }
             val (decide, read) = here.partition { it.item.group == InboxItem.Group.Decide }
             val (older, review) = read.partition { now - it.item.at > OLD_AFTER }
             return InboxParts(
                 decide.sortedBy { it.item.at }, review.sortedWith(NEWEST),
                 older.sortedWith(NEWEST), put.sortedBy { it.item.later },
+                past.filter { it.id !in live }.sortedByDescending { it.item.readAt },
             )
         }
     }
@@ -159,10 +164,10 @@ class InboxModel(private val scope: CoroutineScope, private val clock: () -> Lon
      *  changed. */
     fun rebuild() {
         val had = parts
-        val rows = feeds.entries.sortedBy { it.key }.flatMap { (id, f) ->
-            f.list?.items.orEmpty().map { InboxRow(id, it) }.filter { it.id !in gone }
+        fun rows(of: (InboxList) -> List<InboxItem>) = feeds.entries.sortedBy { it.key }.flatMap { (id, f) ->
+            f.list?.let(of).orEmpty().map { InboxRow(id, it) }.filter { it.id !in gone }
         }
-        val now = InboxParts.of(rows, clock())
+        val now = InboxParts.of(rows { it.items }, clock(), rows { it.read })
         if (now != parts) parts = now
         offline = feeds.values.filter { it.offline }.map { it.computer }.toSet()
         if (!loaded && feeds.values.any { it.list != null }) loaded = true
@@ -186,12 +191,15 @@ class InboxModel(private val scope: CoroutineScope, private val clock: () -> Lon
     fun isOpen(p: InboxPart) = p == InboxPart.Decide || p == InboxPart.Review || p in unfolded
 
     /** How many of a part are new: what was looked at waits on, uncounted. */
-    fun news(p: InboxPart): Int = parts[p].count { !it.item.seen }
+    fun news(p: InboxPart): Int = if (p == InboxPart.Past) 0 else parts[p].count { !it.item.seen }
 
     fun fold(p: InboxPart) { unfolded = if (p in unfolded) unfolded - p else unfolded + p }
 
     /** The rows on show, in the order the cards follow each other. */
     val deck: List<InboxRow> get() = InboxPart.entries.filter(::isOpen).flatMap { parts[it] }
+
+    /** Those of them that wait: what was read never comes up by itself. */
+    val waiting: List<InboxRow> get() = deck.filter { it.item.group != InboxItem.Group.Read }
 
     /** Where the card is among those of its part, from 1, and how many. */
     val position: Pair<Int, Int>? get() {
@@ -205,13 +213,16 @@ class InboxModel(private val scope: CoroutineScope, private val clock: () -> Lon
 
     private fun row(id: String) = parts.all.firstOrNull { it.id == id }
 
+    /** The same, one that was read too. */
+    private fun anyRow(id: String) = row(id) ?: parts.past.firstOrNull { it.id == id }
+
     fun canAct(r: InboxRow) = r.computer !in offline
 
     // ---- The card ----
 
     fun open(r: InboxRow) {
         if (r.id != current?.id) leaveCard()
-        show(row(r.id) ?: r)
+        show(anyRow(r.id) ?: r)
     }
 
     /** By the chat a notification is of, or by a thread it leads that asks.
@@ -257,7 +268,7 @@ class InboxModel(private val scope: CoroutineScope, private val clock: () -> Lon
         val at = place
         leaveCard()
         // The one just read is out of the list: the next is in its place.
-        val r = row(to.id) ?: return
+        val r = anyRow(to.id) ?: return
         show(r)
         if (n > 0 && place > at + n) place = at + n
     }
@@ -265,14 +276,16 @@ class InboxModel(private val scope: CoroutineScope, private val clock: () -> Lon
     fun canMove(n: Int) = target(n) != null
 
     /** Something comes up once this one is dealt with. */
-    val hasMore: Boolean get() = deck.any { it.id != current?.id } || (current?.item?.asks?.size ?: 0) > 1
+    val hasMore: Boolean get() = waiting.any { it.id != current?.id } || (current?.item?.asks?.size ?: 0) > 1
 
     fun partOf(r: InboxRow): InboxPart? = InboxPart.entries.firstOrNull { p -> parts[p].any { it.id == r.id } }
 
     private fun target(n: Int): InboxRow? {
         var to = place + n
         if (elsewhere && n > 0) to -= 1 // the row below is in its place already
-        return deck.getOrNull(to)?.takeIf { it.id != current?.id }
+        val r = deck.getOrNull(to)?.takeIf { it.id != current?.id } ?: return null
+        // What waits and what was read are looked through each for itself.
+        return r.takeIf { (it.item.group == InboxItem.Group.Read) == (current?.item?.group == InboxItem.Group.Read) }
     }
 
     /** On to the card now in the place of the one dealt with, else the last;
@@ -280,7 +293,7 @@ class InboxModel(private val scope: CoroutineScope, private val clock: () -> Lon
     /** The next card. [past]: the row just dealt with, which may stay for
      *  another reason: it isn't the next one. */
     private fun advance(past: String = "") {
-        val rows = deck
+        val rows = waiting
         val at = place
         current = null
         elsewhere = false
@@ -317,7 +330,9 @@ class InboxModel(private val scope: CoroutineScope, private val clock: () -> Lon
             return
         }
         val cur = current ?: return
-        val r = row(cur.id)
+        // One that waited and was read somewhere else stays as it is; one that
+        // was opened as read is still that.
+        val r = if (cur.item.group == InboxItem.Group.Read) anyRow(cur.id) else row(cur.id)
         if (r != null) {
             deck.indexOfFirst { it.id == r.id }.let { if (it >= 0) place = it }
             elsewhere = false
@@ -361,7 +376,7 @@ class InboxModel(private val scope: CoroutineScope, private val clock: () -> Lon
         if (had?.busy == true || (had?.at == r.item.at && !again)) return
         val api = feeds[r.computer]?.api ?: return
         if (details.size >= 60) {
-            val shown = parts.all.map { it.id + "|" }
+            val shown = (parts.all + parts.past + r).map { it.id + "|" }
             details.keys.filter { d -> shown.none { d.startsWith(it) } }.forEach { details.remove(it) }
         }
         details[id] = Detail(r.item.at, had?.value, busy = true)
@@ -398,7 +413,10 @@ class InboxModel(private val scope: CoroutineScope, private val clock: () -> Lon
                     }
                 }
                 rebuild()
-                why?.let { say(words(it)) }
+                why?.let {
+                    want = null
+                    say(words(it))
+                }
             }
         }
     }
@@ -467,8 +485,22 @@ class InboxModel(private val scope: CoroutineScope, private val clock: () -> Lon
         read(go)
     }
 
+    /** Back in the list as something to read: the card that is up stays, now
+     *  as one that waits. */
+    fun putBack(r: InboxRow) {
+        if (r.item.group != InboxItem.Group.Read || !r.item.back || !canAct(r)) return
+        looked.remove(r.id)
+        if (r.id == current?.id) {
+            want = r.id
+            // It is being looked at: leaving it now doesn't read it again.
+            kept.add(r.id)
+        }
+        act(listOf(r), hide = false) { api, keys -> api.read(keys, unread = true) }
+    }
+
     /** Leaving the card won't read it. */
     fun keepUnread(r: InboxRow) {
+        if (r.item.group != InboxItem.Group.Review) return
         kept.add(r.id)
         looked.remove(r.id)
         if (r.item.seen) act(listOf(r), hide = false) { api, keys -> api.read(keys, unread = true) }
@@ -476,7 +508,7 @@ class InboxModel(private val scope: CoroutineScope, private val clock: () -> Lon
     }
 
     fun later(r: InboxRow, until: Instant) {
-        if (!canAct(r)) return
+        if (r.item.group == InboxItem.Group.Read || !canAct(r)) return
         val onCard = r.id == current?.id
         act(listOf(r)) { api, keys -> api.later(keys, until.toEpochMilli()) }
         say(InboxL.movedToLater(LaterChoice.`when`(until, Instant.ofEpochMilli(clock())))) {

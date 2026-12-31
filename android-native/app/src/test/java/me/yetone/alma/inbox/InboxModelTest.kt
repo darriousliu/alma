@@ -21,13 +21,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.time.Instant
 
 /** The inbox on the phone (docs/inbox.md): several computers' lists as one,
  *  and the cards that follow each other. Port of AlmaTests/InboxModelTests.swift. */
 class InboxModelTest {
     /** A computer with an inbox: it answers with the list it has, and does to
      *  it what is sent. */
-    private class Mac(private var rows: List<JsonValue>) : Backend {
+    /** [past]: what was read, the newest first; null on an Alma that keeps none. */
+    private class Mac(private var rows: List<JsonValue>, private var past: List<JsonValue>? = null) : Backend {
         class Sent(val path: String, val body: JsonValue?)
 
         override val displayName = "Mac"
@@ -44,7 +46,17 @@ class InboxModelTest {
         fun set(now: List<JsonValue>) { rows = now; rev += 1 }
 
         private fun answer(status: Int, j: JsonValue) = HttpResponse(status, mapOf("content-type" to "application/json"), j.encoded())
-        private fun list() = JsonValue.of("rev" to rev, "items" to rows)
+        private fun list() = JsonValue.of("rev" to rev, "items" to rows).let { j -> past?.let { j.with("read", it) } ?: j }
+
+        /** Between what waits and what was read. */
+        private fun putBack(keys: Set<String>) {
+            val (back, stay) = (past ?: return).partition { it["key"]?.string in keys }
+            rows = rows + back.map { it.with("group", "review") }
+            past = stay
+        }
+        private fun putAway(keys: Set<String>) {
+            past = rows.filter { it["key"]?.string in keys }.map { it.read(5_000) } + (past ?: return)
+        }
 
         override suspend fun request(method: String, path: String, headers: Map<String, String>, body: ByteArray?): HttpResponse {
             if (none) return HttpResponse(200, emptyMap(), "<!doctype html>".toByteArray())
@@ -59,8 +71,10 @@ class InboxModelTest {
             when {
                 path == "/api/inbox/read" && b?.get("seen")?.bool == true ->
                     rows = rows.map { if (it["key"]?.string in keys) it.with("seen", true) else it }
-                path == "/api/inbox/read" && b?.get("unread")?.bool == true ->
+                path == "/api/inbox/read" && b?.get("unread")?.bool == true -> {
                     rows = rows.map { if (it["key"]?.string in keys) it.with("seen", false) else it }
+                    putBack(keys)
+                }
                 // The card goes; a pull request in the same row doesn't.
                 path == "/api/inbox/card" -> rows = rows.mapNotNull {
                     when {
@@ -69,7 +83,10 @@ class InboxModelTest {
                         else -> it.with("card", null).with("kind", "pr")
                     }
                 }
-                path == "/api/inbox/read" -> rows = rows.filter { it["key"]?.string !in keys }
+                path == "/api/inbox/read" -> {
+                    putAway(keys)
+                    rows = rows.filter { it["key"]?.string !in keys }
+                }
                 path == "/api/inbox/answer" || path == "/api/inbox/dismiss" -> rows = rows.filter { it["key"]?.string != b?.get("ref")?.string }
             }
             rev += 1
@@ -483,7 +500,74 @@ class InboxModelTest {
             assertNull(current)
         }
     }
+
+    // ---- What was read ----
+
+    @Test fun whatWasReadIsKeptUnderTheList() = test {
+        with(
+            "a" to Mac(listOf(item("alma:r1", at = now)), listOf(item("alma:p1", at = now).read(1), item("alma:p2", at = 1).read(2))),
+            "b" to Mac(emptyList(), listOf(item("alma:p3", at = 1).read(3))),
+        ) {
+            assertEquals("of every computer, the last read first", listOf("alma:p3", "alma:p2", "alma:p1"), keys(parts.past))
+            assertEquals("none of it waits", listOf("alma:r1"), keys(parts.all))
+            assertFalse(isOpen(InboxPart.Past))
+            assertEquals(listOf("alma:r1"), keys(deck))
+            assertEquals(0, news(InboxPart.Past))
+            done(parts.review[0])
+            until { parts.past.size == 4 }
+            assertEquals(InboxBadge(), badge)
+            assertTrue(parts.isEmpty)
+        }
+    }
+
+    @Test fun readAgainAndPutBack() = test {
+        val mac = Mac(listOf(item("alma:r1", at = now)), listOf(item("alma:p1", at = now).read(2), item("alma:p2", at = now).read(1, back = false)))
+        with("a" to mac) {
+            fold(InboxPart.Past)
+            open(parts.past[0])
+            until { detail(current!!, null)?.value != null }
+            assertEquals(1, position?.first)
+            assertFalse("what waits isn't come upon from here", canMove(-1))
+            assertTrue(canMove(1))
+            now += 5_000
+            later(parts.past[0], Instant.ofEpochMilli(now))
+            done(parts.past[0])
+            putBack(parts.past[1])
+            move(1)
+            assertEquals("alma:p2", current?.item?.key)
+            assertTrue("looking at it again changes nothing", mac.sent.isEmpty())
+            open(parts.past[0])
+            putBack(parts.past[0])
+            until { parts.review.size == 2 }
+            assertEquals(listOf("/api/inbox/read"), mac.sent.map { it.path })
+            assertEquals(true, mac.sent.last().body?.get("unread")?.bool)
+            assertEquals("the card stays", "alma:p1", current?.item?.key)
+            assertEquals("as one that waits", InboxItem.Group.Review, current?.item?.group)
+            assertFalse(elsewhere)
+            now += 5_000
+            close()
+            assertEquals("and leaving it doesn't read it again", 1, mac.sent.size)
+        }
+    }
+
+    @Test fun aReadChatDoesNotComeUpByItself() = test {
+        val mac = Mac(listOf(item("alma:r1", at = now), item("alma:r2", at = now - 1)), listOf(item("alma:p1", at = now).read(2)))
+        with("a" to mac) {
+            fold(InboxPart.Past)
+            open(parts.review[1])
+            assertFalse("the last that waits is the last", canMove(1))
+            done(parts.review[1])
+            assertEquals("alma:r1", current?.item?.key)
+            assertFalse(hasMore)
+            done(parts.review[0])
+            assertNull(current)
+        }
+    }
 }
+
+/** The same row, read. */
+private fun JsonValue.read(at: Long, back: Boolean = true): JsonValue =
+    with("group", "read").with("asks", emptyList<JsonValue>()).with("readAt", at).with("back", back)
 
 private fun JsonValue.with(key: String, value: Any?): JsonValue =
     JsonValue.Obj((this as JsonValue.Obj).value + (JsonValue.of(key to value) as JsonValue.Obj).value)

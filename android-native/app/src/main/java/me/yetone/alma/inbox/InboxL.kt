@@ -25,6 +25,8 @@ object InboxL {
     val later get() = p("Later", "稍后", "あとで", "나중에")
     val empty get() = p("Congrats, you're all done", "恭喜，没有待办了", "すべて片付きました", "축하해요, 할 일이 없어요")
     val tea get() = p("Time for a cup of tea", "可以轻松地喝杯茶了", "お茶でも飲んでひと息どうぞ", "느긋하게 차 한잔하세요")
+    val past get() = p("Read", "已读", "既読", "읽음")
+    val putBack get() = p("Put Back in Inbox", "放回收件箱", "受信箱に戻す", "Inbox로 되돌리기")
     val readAll get() = p("Mark All Read", "全部已读", "すべて既読にする", "모두 읽음으로 표시")
     val approval get() = p("Asks for permission", "请求你的许可", "許可を求めています", "권한을 요청했어요")
     val question get() = p("Asks you something", "有问题要问你", "質問があります", "질문이 있어요")
