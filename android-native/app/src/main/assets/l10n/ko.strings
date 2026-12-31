@@ -1081,6 +1081,8 @@
 
 "Worked for %@" = "%@ 동안 작업함";
 "Copied" = "복사됨";
+"Wrap lines" = "줄 바꿈";
+"Don't wrap lines" = "줄 바꿈 안 함";
 "Chat deleted" = "채팅을 삭제했어요";
 "%lld chats deleted" = "채팅 %lld개를 삭제했어요";
 "Chat archived" = "채팅을 아카이브했어요";

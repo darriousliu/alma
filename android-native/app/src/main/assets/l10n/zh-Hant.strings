@@ -1075,6 +1075,8 @@
 
 "Worked for %@" = "用時 %@";
 "Copied" = "已複製";
+"Wrap lines" = "自動換行";
+"Don't wrap lines" = "不換行";
 "Chat deleted" = "已刪除對話";
 "%lld chats deleted" = "已刪除 %lld 個對話";
 
