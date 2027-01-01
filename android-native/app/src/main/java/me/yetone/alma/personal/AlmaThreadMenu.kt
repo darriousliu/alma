@@ -21,6 +21,7 @@ import me.yetone.alma.design.MenuItem
 import me.yetone.alma.support.Defaults
 import me.yetone.alma.support.Haptics
 import me.yetone.alma.support.sharedIntStateOf
+import me.yetone.alma.support.sharedStateOf
 import me.yetone.alma.threads.ThreadGrouping
 import me.yetone.alma.threads.ThreadsLayout
 
@@ -50,7 +51,7 @@ object AlmaMain {
     }
 
     /** The conversation she just left for a new one, until home has said so. */
-    var movedFrom by mutableStateOf<String?>(null)
+    var movedFrom by sharedStateOf<String?>(null)
 
     /**
      * She started a new conversation by herself, the topic having changed
