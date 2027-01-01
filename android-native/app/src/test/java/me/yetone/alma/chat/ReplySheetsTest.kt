@@ -48,6 +48,17 @@ class ReplySheetsTest {
         assertEquals("three pages stand in one row on a phone", 1, SheetShape.shelf(List(3) { FileFaces.A4 }, 361f).rows.size)
     }
 
+    /** What was said of a file has room under its sheet. */
+    @Test fun wordsHaveRoomUnderTheSheet() {
+        fun rows(n: Int, width: Float, said: Boolean = false, large: Boolean = false) =
+            SheetShape.shelf(List(n) { FileFaces.A4 }, width, SheetShape.words(n, said, large)).rows
+        assertEquals(listOf(listOf(0)), rows(1, 361f))
+        assertEquals("two with a caption stand side by side on a phone", listOf(listOf(0, 1), listOf(2)), rows(3, 361f, said = true))
+        assertEquals(listOf(listOf(0), listOf(1)), rows(2, 288f, said = true))
+        assertEquals("large words have a row each", listOf(listOf(0), listOf(1)), rows(2, 361f, large = true))
+        assertEquals(SheetShape.TALLEST.toFloat(), SheetShape.shelf(listOf(FileFaces.A4), 361f, Float.POSITIVE_INFINITY).tall, 0f)
+    }
+
     // MARK: a note's page
 
     @Test fun aNotesFirstLines() {

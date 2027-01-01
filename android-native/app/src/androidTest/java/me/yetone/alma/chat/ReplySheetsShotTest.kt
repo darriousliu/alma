@@ -138,7 +138,7 @@ class ReplySheetsShotTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             key(width, scale) {
-                Page(width, if (scale > 1f) 2700.dp else 1150.dp, dark, scale, app) {
+                Page(width, if (scale > 1f) 2700.dp else 1400.dp, dark, scale, app) {
                     for (i in items) key(i.id) { AgentChatItemView(i) }
                     ReplyFiles(listOf(ReplyFile("notes.md", "/x", "/Users/me/Desktop/notes.md", caption = "这一版的更新说明，中英各一份")))
                     ReplyFiles(listOf(ReplyFile("demo.mp4", "/y", "/Users/me/Desktop/demo.mp4")))

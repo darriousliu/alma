@@ -1,8 +1,8 @@
 // A file in a reply shows itself: its own first page as a small sheet of
-// paper, as large beside another as the two are on a desk. One file has its
-// name and what it was said to be at its side; several stand on a shelf,
-// their bottom edges level, each over its name. The computer that has the
-// file draws the page (GET /api/files-abs-face, server-go/internal/fileface);
+// paper, as large beside another as the two are on a desk. They stand on a
+// shelf, their bottom edges level, each over its name and what was said of
+// it; one file alone stands the same way. The computer that has the file
+// draws the page (GET /api/files-abs-face, server-go/internal/fileface);
 // a note's page is set here from its first lines. A file without a face (an
 // archive, a kind that computer can't draw) is a quiet line after the others
 // (ReplyRows.kt). Port of Chat/ReplySheets.swift.
@@ -27,10 +27,8 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -74,7 +72,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -583,8 +580,7 @@ internal fun ReplyFiles(files: List<ReplyFile>, above: Dp = 0.dp) {
     if (here.isEmpty()) return
     val sheets = here.filter { faces.isSheet(it, scope) }.take(MOST)
     val lines = here.filter { file -> sheets.none { it.route == file.route } }
-    // What was said of a file, and large words, need a side of their own.
-    val beside = sheets.size == 1 || tallType || sheets.any { it.caption.isNotEmpty() }
+    val words = SheetShape.words(sheets.size, said = sheets.any { it.caption.isNotEmpty() }, large = tallType)
     // A sheet that takes its page's shape moves the reply's end.
     val shape = here.map { ratio(it, scope) } to sheets.size
     val keeps = LocalKeepsEnd.current
@@ -595,13 +591,7 @@ internal fun ReplyFiles(files: List<ReplyFile>, above: Dp = 0.dp) {
     }
     val room = if (sheets.isEmpty()) 0.dp else 6.dp
     Column(Modifier.fillMaxWidth().padding(top = above + room, bottom = room), Arrangement.spacedBy(10.dp)) {
-        if (sheets.isNotEmpty()) if (beside) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                for (file in sheets) key(file.route) { SheetBeside(file, scope) }
-            }
-        } else {
-            ReplyShelf(sheets, sheets.map { ratio(it, scope) }, scope)
-        }
+        if (sheets.isNotEmpty()) ReplyShelf(sheets, sheets.map { ratio(it, scope) }, words, scope)
         if (lines.isNotEmpty()) ReplyRows(lines, { it.route }) { file -> ReplyFileRow(file, scope) }
     }
 }
@@ -649,20 +639,26 @@ internal object SheetShape {
     /** Room for a name under a narrow sheet. */
     private const val NARROWEST = 76f
 
+    /** The room each file's words have at least: a sheet's own width is
+     *  enough for a name, not for what was said of it. One file, and large
+     *  words, have the whole shelf. */
+    fun words(count: Int, said: Boolean, large: Boolean): Float =
+        if (count == 1 || large) Float.POSITIVE_INFINITY else if (said) 160f else NARROWEST
+
     class Shelf(val tall: Float, val gap: Float, val rows: List<List<Int>>)
 
-    fun cell(ratio: Float, tall: Float): Float = max(fit(ratio, tall).width, NARROWEST)
+    fun cell(ratio: Float, tall: Float, words: Float = NARROWEST): Float = max(fit(ratio, tall).width, words)
 
     /** How tall a page stands on a shelf [width] wide, and the rows: as large
      *  as lets them all stand in one; past that they go on in another. */
-    fun shelf(ratios: List<Float>, width: Float): Shelf {
+    fun shelf(ratios: List<Float>, width: Float, words: Float = NARROWEST): Shelf {
         var best: Shelf? = null
         for (tall in TALLEST downTo LOWEST step 4) {
             val gap = if (tall > 124) 20f else 16f
             val rows = arrayListOf(arrayListOf<Int>())
             var x = 0f
             ratios.forEachIndexed { i, ratio ->
-                val w = cell(ratio, tall.toFloat())
+                val w = min(cell(ratio, tall.toFloat(), words), width)
                 if (x > 0 && x + gap + w > width + 0.5f) {
                     rows += arrayListOf<Int>()
                     x = 0f
@@ -677,12 +673,13 @@ internal object SheetShape {
     }
 }
 
-/** Sheets side by side over their names, bottom edges level. */
+/** Sheets side by side over their names, bottom edges level. [room]: what
+ *  each file's words have at least. */
 @Composable
-private fun ReplyShelf(files: List<ReplyFile>, ratios: List<Float>, scope: String?) {
+private fun ReplyShelf(files: List<ReplyFile>, ratios: List<Float>, room: Float, scope: String?) {
     Layout({ for (file in files) key(file.route) { ShelfFile(file, scope) } }) { all, limits ->
         val width = if (limits.hasBoundedWidth) limits.maxWidth else 361.dp.roundToPx()
-        val shelf = SheetShape.shelf(ratios, width.toDp().value)
+        val shelf = SheetShape.shelf(ratios, width.toDp().value, room)
         val gap = shelf.gap.dp.roundToPx()
         val under = 8.dp.roundToPx()
         val between = 20.dp.roundToPx()
@@ -697,11 +694,13 @@ private fun ReplyShelf(files: List<ReplyFile>, ratios: List<Float>, scope: Strin
             var low = 0
             row.forEachIndexed { at, i ->
                 val sheet = sizes[at]
-                val w = min(SheetShape.cell(ratios[i], shelf.tall).dp.roundToPx(), width)
+                val w = min(SheetShape.cell(ratios[i], shelf.tall, room), width.toDp().value).dp.roundToPx()
                 // Three to a file: the paper, the words, what hears the finger.
                 val paper = all[i * 3].measure(Constraints.fixed(sheet.width, sheet.height))
                 val words = all[i * 3 + 1].measure(Constraints(maxWidth = w))
-                val touch = all[i * 3 + 2].measure(Constraints.fixed(w, sheet.height + under + words.height))
+                // No wider than the two are: a finger on the empty page next
+                // to them opens nothing.
+                val touch = all[i * 3 + 2].measure(Constraints.fixed(max(sheet.width, words.width), sheet.height + under + words.height))
                 spots[i] = ShelfSpot(x, top + stand - sheet.height, paper, words, touch, sheet.height + under)
                 low = max(low, stand + under + words.height)
                 x += w + gap
@@ -733,27 +732,11 @@ private fun ShelfFile(file: ReplyFile, scope: String?) {
     val source = remember { MutableInteractionSource() }
     SheetPaper(face, file.kind, tap.busy, source)
     Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(1.dp)) {
-        SheetName(file, IosFont.footnote.medium, 3)
+        T(file.shown, IosFont.footnote.medium, Theme.Text.primary, maxLines = 3, overflow = TextOverflow.Ellipsis)
         SheetMeta(file, face, tap.note)
+        if (file.caption.isNotEmpty()) T(file.caption, IosFont.footnote, Theme.Text.secondary, Modifier.padding(top = 4.dp))
     }
     Box(Modifier.sheetTap(file, face, source, tap.tap))
-}
-
-/** One file with its name and what was said of it at its side. */
-@Composable
-private fun SheetBeside(file: ReplyFile, scope: String?) {
-    val face = file.path?.let { FileFaces.shared.face(it, scope) }
-    val tap = rememberFileTap(file)
-    val source = remember { MutableInteractionSource() }
-    val sheet = SheetShape.fit(ratio(file, scope), 124f)
-    Row(Modifier.fillMaxWidth().sheetTap(file, face, source, tap.tap), Arrangement.spacedBy(14.dp)) {
-        SheetPaper(face, file.kind, tap.busy, source, Modifier.size(sheet.width.dp, sheet.height.dp))
-        Column(Modifier.weight(1f).heightIn(min = sheet.height.dp).clearAndSetSemantics {}, Arrangement.spacedBy(3.dp, Alignment.Bottom)) {
-            SheetName(file, IosFont.subheadline.medium, 3)
-            SheetMeta(file, face, tap.note)
-            if (file.caption.isNotEmpty()) T(file.caption, IosFont.footnote, Theme.Text.secondary, Modifier.padding(top = 3.dp))
-        }
-    }
 }
 
 /** A file without a face. */
@@ -781,10 +764,6 @@ private fun Modifier.sheetTap(file: ReplyFile, face: FileFace?, source: MutableI
     val said = listOf(file.title ?: file.name, sheetMeta(file.kind, face?.bytes ?: 0), file.caption).filter { it.isNotEmpty() }.joinToString(", ")
     return testTag("chat.sheet").semantics { contentDescription = said }.clickable(source, null, role = Role.Button, onClick = tap)
 }
-
-@Composable
-private fun SheetName(file: ReplyFile, font: TextStyle, lines: Int) =
-    T(file.shown, font, Theme.Text.primary, maxLines = lines, overflow = TextOverflow.Ellipsis)
 
 /** How far the file has come, in place of its kind and size. */
 @Composable
