@@ -853,7 +853,7 @@ data class PendingPrompt(
             var at = lines.indexOfLast { firstChoice.containsMatchIn(it) }
             if (at < 0) at = lines.indexOfLast { trimFrame(it).trimStart('❯', '›', '>', ' ').startsWith(first) }
             if (at < 0) return ""
-            val above = flat(lines.subList(0, at).joinToString("")).filterNot { it in "─━═╌╭╮╰╯" }
+            val above = flat(lines.subList(0, at).joinToString("")).filterNot { it in "─━═╌╭╮╰╯▔▁" }
             return above.substring(maxOf(0, above.lastIndexOf("Wouldyouliketo")))
         }
 
@@ -963,7 +963,7 @@ data class PendingPrompt(
             // the numbered one is the reply above it (pi's /model under a summary).
             parseBareAt(raw)?.let { (bare, first) -> if (first > bestEnd) return bare }
             val question = lines.subList(0, bst.first).asReversed().firstOrNull { line ->
-                line.isNotEmpty() && !line.all { it in "─━═╭╮╰╯" }
+                line.isNotEmpty() && !line.all { it in "─━═╭╮╰╯▔▁" }
             }
             if (!isMenu(raw, lines, bst.first, bestEnd, bst.second, bst.third != null, question)) return parseBare(raw) ?: grokHotkeyPrompt(whole)
             var prompt = PendingPrompt(question, bst.second)
@@ -1084,7 +1084,7 @@ data class PendingPrompt(
             var k = start - 1
             while (k >= 0 && start - k <= 12) {
                 val t = lines[k]
-                if (t.isEmpty() || isRule(t) || t.all { it in "─━═╭╮╰╯" }) {
+                if (t.isEmpty() || isRule(t) || t.all { it in "─━═╭╮╰╯▔▁" }) {
                     if (above.isNotEmpty()) break
                 } else {
                     above.add(t)
@@ -1430,7 +1430,7 @@ data class PendingPrompt(
          *  row, the keys under them or a rule is not the choice's. */
         private fun wraps(raw: String, line: String): Boolean {
             if (line.isEmpty() || raw.isEmpty() || raw[0] in frameChars || raw.trimEnd().lastOrNull()?.let { it in "│┃║" } == true) return false
-            if (pattern.matches(line) || closing.matches(line) || allIn(line, "─━═╭╮╰╯")) return false
+            if (pattern.matches(line) || closing.matches(line) || allIn(line, "─━═╭╮╰╯▔▁")) return false
             return !hint.containsMatchIn(paren.replace(line, ""))
         }
 
@@ -1916,7 +1916,7 @@ data class PendingPrompt(
 
         /** What the question at row `q` is about, from the rows above it, read
          *  by their shape rather than their count: up to the rule that opens
-         *  the panel (─ or ╭), or to the top of the screen when the panel is
+         *  the panel (─, ▔ or ╭), or to the top of the screen when the panel is
          *  taller than it ([Context.clipped]). In it, blocks part at blank and
          *  dashed (╌) rows, and a block's rows are either quoted (│) or not:
          *
@@ -1935,7 +1935,7 @@ data class PendingPrompt(
          *  none of this fits, [Context.raw] keeps the rows as the screen shows
          *  them. Port of desktop-native/internal/herdr/prompt_context.go. */
         fun context(raw: List<String>, q: Int): Context? {
-            val rule = "─━═╭╮"
+            val rule = "─━═╭╮▔▁"
             var i = q - 1
             while (i >= 0) {
                 val t = raw[i].trim()
@@ -1965,7 +1965,7 @@ data class PendingPrompt(
             var width = 0
             for (l in raw.subList(maxOf(i, 0), q)) {
                 val t = l.trim()
-                if (t.isNotEmpty() && allIn(t, "─━═╭╮╌┄┈╍")) width = maxOf(width, cellsOf(l.trimEnd(' ')))
+                if (t.isNotEmpty() && allIn(t, "─━═╭╮╌┄┈╍▔▁")) width = maxOf(width, cellsOf(l.trimEnd(' ')))
             }
             if (width == 0) width = raw.maxOfOrNull { cellsOf(it.trimEnd(' ')) } ?: 0
             width -= 1
