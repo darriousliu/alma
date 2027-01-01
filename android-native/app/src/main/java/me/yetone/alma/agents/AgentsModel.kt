@@ -170,10 +170,9 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
     val queue: List<HerdrPane>
         get() = queue(needsYou, doneUnread)
 
-    /** The chats whose own words hold every word of `query`, by pane, each
-     *  with the words around the match. Empty when the Mac is too old to
-     *  search them, or doesn't answer. */
-    suspend fun searchChats(query: String): Map<String, String> {
+    /** The chats whose own words hold every word of `query`, by pane. Empty
+     *  when the Mac is too old to search them, or doesn't answer. */
+    suspend fun searchChats(query: String): Map<String, AgentSearch.Said> {
         val q = query.trim()
         if (q.length < 2) return emptyMap()
         val enc = java.net.URLEncoder.encode(q, "UTF-8").replace("+", "%20")
@@ -2442,14 +2441,14 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
             return (needsYou + doneUnread).filter { seen.add(it.tabID) }
         }
 
-        /** `{hits: [{pane, snippet}]}` by pane, the first snippet each. */
-        internal fun searchHits(json: JsonValue?): Map<String, String> {
+        /** `{hits: [{pane, snippet, apart?}]}` by pane, the first hit each. */
+        internal fun searchHits(json: JsonValue?): Map<String, AgentSearch.Said> {
             val hits = json?.get("hits")?.array ?: return emptyMap()
-            val out = LinkedHashMap<String, String>()
+            val out = LinkedHashMap<String, AgentSearch.Said>()
             for (hit in hits) {
                 val pane = hit["pane"]?.string ?: continue
-                val snippet = hit["snippet"]?.string ?: continue
-                if (pane !in out) out[pane] = snippet
+                val said = AgentSearch.Said.from(hit) ?: continue
+                if (pane !in out) out[pane] = said
             }
             return out
         }

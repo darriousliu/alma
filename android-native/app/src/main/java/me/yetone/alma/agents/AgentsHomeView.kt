@@ -276,8 +276,8 @@ fun AgentsHomeView(
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     /** The list's item keys in order, as last laid out: where a key is. */
     val itemOrder = remember { ArrayList<Any>() }
-    /** What the chats' own words matched: pane → the words around it. */
-    var contentHits by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    /** What the chats' own words matched, by pane. */
+    var contentHits by remember { mutableStateOf<Map<String, AgentSearch.Said>>(emptyMap()) }
     /** True while remote content search is debouncing or in flight so empty local
      *  hits show Searching… instead of vacuously claiming "No matching chats". */
     var contentSearching by remember { mutableStateOf(false) }
@@ -916,21 +916,23 @@ fun AgentsHomeView(
         val seen = HashSet<String>()
         val order = listed().filter { (tab, _) -> seen.add(tab.id) }
         // What the chats said, by tab: the pane that said it opens.
-        val said = HashMap<String, Pair<String, String>>()
-        for ((pane, snippet) in contentHits) {
+        val said = HashMap<String, Pair<String, AgentSearch.Said>>()
+        for ((pane, hit) in contentHits) {
             val p = snapshot.pane(pane) ?: continue
-            if (p.tabID !in said) said[p.tabID] = pane to snippet
+            val was = said[p.tabID]?.second
+            if (was == null || was.apart && !hit.apart) said[p.tabID] = pane to hit
         }
         val words = remember { AgentSearch.Words() }
         val out = order.filter { (tab, _) -> words.matches(terms, tab.id, AgentSearch.fields(snapshot, tab, agents?.pr(tab)?.first)) }
-            .map { (tab, r) -> Triple(tab, r, said[tab.id]?.second) }
+            .map { (tab, r) -> Triple(tab, r, said[tab.id]?.second?.snippet) }
             .toMutableList()
-        // Then the chats found only by their words, in the list's order.
+        // Then the chats found only by their words, in the list's order:
+        // those with one message that holds them all, then the others.
         val ids = out.map { it.first.id }.toHashSet()
-        for ((tab, r) in order) {
-            val hit = said[tab.id] ?: continue
-            if (!ids.add(tab.id)) continue
-            out += Triple(tab, if (r != route(tab)) r else AgentRoute.pane(hit.first), hit.second)
+        for (apart in listOf(false, true)) for ((tab, r) in order) {
+            val (pane, hit) = said[tab.id] ?: continue
+            if (hit.apart != apart || !ids.add(tab.id)) continue
+            out += Triple(tab, if (r != route(tab)) r else AgentRoute.pane(pane), hit.snippet)
         }
         // A swarm's worker found is its coordinator's chat, where the worker
         // is listed; the row opens the worker itself.
