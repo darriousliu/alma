@@ -2617,7 +2617,7 @@ private fun AgentSnoozeRecoveryBar(pane: HerdrPane, agents: AgentsModel, chat: A
     val sr = pane.scheduledResume?.takeIf { it.sendAt.isAfter(now) }
     val ul = pane.usageLimit
     val isManual = sr?.isManualWakeOnly == true
-    val switchKind = AgentSessionPick.kindFor(pane.agent)?.takeIf { it != AgentKind.OpenCode }
+    val switchKind = AgentSessionPick.kindFor(pane.agent)?.takeIf { !AgentSessionPick.hostSwitches(it.raw) }
     val switchPick = if (ul != null && switchKind != null && chat != null) {
         val agentName = pane.agent ?: switchKind.raw
         remember(pane.id, chat, agentName) {
@@ -4425,7 +4425,7 @@ private fun AgentComposer(
             }
         }
         val quick = AgentCommand.builtIn(pane.agent).map { it.name }
-        val compact: (() -> Unit)? = if ((sessionPick != null && switchKind != AgentKind.OpenCode) || "compact" in quick) ({ pick("/compact") }) else null
+        val compact: (() -> Unit)? = if ((sessionPick != null && !AgentSessionPick.hostSwitches(switchKind?.raw)) || "compact" in quick) ({ pick("/compact") }) else null
         AgentComposerCard(onTap = { if (dictationIdle) draftFocus += 1 }, greeted = greeted) {
             // The field, or what is being said, across the card's top.
             if (!dictationIdle) {
