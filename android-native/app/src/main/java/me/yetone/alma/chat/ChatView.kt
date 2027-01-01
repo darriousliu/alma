@@ -954,14 +954,21 @@ fun ChatView(
     }
 
     // The browser guide comes in under a finished reply, and grows by a step
-    // as it is used: a reader at the end keeps all of it in sight.
-    val guideHeight = remember(browserGuide?.messageId) { IntArray(1) }
-    fun followGuide(height: Int) {
-        val old = guideHeight[0]
-        guideHeight[0] = height
-        if (height <= old || !follow || memo.dragging) return
-        if (old == 0 || memo.pinJob?.isActive == true) pin(animated = true)
-        else listState.requestScrollToItem(pinIndex())
+    // as it is used: a reader at the end keeps all of it in sight. Asked for
+    // after the layout: from inside it the list wrote the place it had just
+    // measured over the one asked for, and the card's foot stayed under the
+    // composer.
+    val guideHeight = remember(browserGuide?.messageId) { mutableIntStateOf(0) }
+    LaunchedEffect(guideHeight) {
+        var old = 0
+        snapshotFlow { guideHeight.intValue }.collect { height ->
+            val grew = height > old
+            val first = old == 0
+            old = height
+            if (!grew || !follow || memo.dragging) return@collect
+            if (first || memo.pinJob?.isActive == true) pin(animated = true)
+            else listState.requestScrollToItem(pinIndex())
+        }
     }
 
     // A reader who scrolled away during the reply and comes back to the end
@@ -1268,7 +1275,7 @@ fun ChatView(
                             browserGuide?.let {
                                 BrowserGuideCard(
                                     it, model, { showScreenFull = true },
-                                    Modifier.onSizeChanged { size -> followGuide(size.height) }.padding(horizontal = Theme.Spacing.gutter),
+                                    Modifier.onSizeChanged { size -> guideHeight.intValue = size.height }.padding(horizontal = Theme.Spacing.gutter),
                                 )
                             }
                         }

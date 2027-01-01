@@ -63,7 +63,7 @@
 "Allow the camera in Settings, or paste the pairing link instead." = "설정에서 카메라를 허용하거나, 페어링 링크를 붙여넣으세요.";
 "Alma can't read %@'s chat on the computer it runs on. Use the screen view instead." = "%@ 에이전트가 실행 중인 컴퓨터에서 Alma가 채팅을 읽을 수 없어요. 대신 화면 보기를 사용하세요.";
 "Alma decides whether to tell you, and hands real work to a thread." = "알릴지 말지는 Alma가 판단하고, 본격적인 작업은 별도 채팅에 넘겨요.";
-"Alma didn't finish opening the last two times, so it opened on the chat list without restoring the last page. Updating Alma in TestFlight usually fixes this." = "최근 두 번 Alma가 끝까지 열리지 않아서, 마지막 페이지를 복원하지 않고 채팅 목록을 열었어요. 보통 TestFlight에서 Alma를 업데이트하면 해결돼요.";
+"Alma didn't finish opening the last two times, so it opened on the chat list without restoring the last page. Updating Alma usually fixes this." = "최근 두 번 Alma가 끝까지 열리지 않아서, 마지막 페이지를 복원하지 않고 채팅 목록을 열었어요. 보통 Alma를 업데이트하면 해결돼요.";
 "Alma couldn’t connect to the desktop D-Bus session bus on your computer." = "Alma가 컴퓨터의 데스크톱 D-Bus 세션 버스에 연결하지 못했어요.";
 "Alma on your Mac couldn’t read notifications. It will keep trying." = "Mac의 Alma가 알림을 읽지 못했어요. 계속 다시 시도할게요.";
 "Alma on your Mac needs Full Disk Access to read notifications. Turn it on in System Settings → Privacy & Security → Full Disk Access." = "Mac의 Alma가 알림을 읽으려면 전체 디스크 접근 권한이 필요해요. 시스템 설정 → 개인정보 보호 및 보안 → 전체 디스크 접근 권한에서 켜세요.";
@@ -823,6 +823,7 @@
 "Download the %@ model in Settings → Voice Input." = "설정 → 음성 입력에서 %@ 모델을 다운로드하세요.";
 "Add your Doubao keys in Settings → Voice Input." = "설정 → 음성 입력에서 Doubao 키를 추가하세요.";
 "Dictation didn't start. Try again." = "받아쓰기가 시작되지 않았어요. 다시 시도해 주세요.";
+"Dictation stopped when you left Alma." = "Alma에서 나가 받아쓰기가 중지되었어요.";
 "Speech recognition can't take this audio." = "음성 인식에서 이 오디오를 처리할 수 없어요.";
 "The microphone is busy with a call or another app." = "통화나 다른 앱이 마이크를 사용하고 있어요.";
 "No microphone input." = "마이크 입력이 없어요.";
@@ -830,6 +831,12 @@
 "Finishing…" = "마무리하는 중…";
 "No display" = "디스플레이 없음";
 "Copied from the computer" = "컴퓨터에서 복사했어요";
+"Picture in Picture" = "화면 속 화면";
+"Showing in Picture in Picture" = "화면 속 화면에 표시 중";
+"Picture in Picture could not start" = "화면 속 화면을 시작하지 못했어요";
+"Showing in its own window" = "별도 창에 표시 중";
+"The window could not open" = "창을 열지 못했어요";
+"Alma is open in another window" = "Alma가 다른 창에 열려 있어요";
 "Unlocking…" = "잠금 해제 중…";
 "Enter its login password to unlock it." = "잠금을 해제하려면 컴퓨터의 로그인 비밀번호를 입력하세요.";
 "Forward Delete" = "앞으로 삭제";
@@ -2485,7 +2492,11 @@
 "Add It Again" = "다시 추가";
 "Reload the extension once" = "확장 프로그램을 한 번 새로 고치세요";
 "Press the reload button on Alma's card. After that it updates by itself." = "Alma 카드의 새로 고침 버튼을 누르세요. 그다음부터는 자동으로 업데이트돼요.";
-"Open this chat in Alma on your computer: the steps and the folder are there." = "컴퓨터의 Alma에서 이 채팅을 여세요. 단계와 폴더가 거기에 있어요.";
+"Open this chat in Alma on your computer and add it there." = "컴퓨터의 Alma에서 이 채팅을 열고 거기에서 추가하세요.";
+"Add to %@" = "%@에 추가";
+"Add by Hand" = "직접 추가";
+"Web Store" = "웹 스토어";
+"Add Alma Browser on the page that opened on your computer" = "컴퓨터에 열린 페이지에서 Alma Browser를 추가하세요";
 "Coding agents" = "코딩 에이전트";
 "Not installed" = "설치되지 않음";
 "Update" = "업데이트";
@@ -2719,3 +2730,9 @@
 "Changes requested" = "변경 요청됨";
 "Waits for review" = "검토 대기";
 "Ready to merge" = "병합 가능";
+
+/* Demo */
+"Try the demo" = "데모 체험하기";
+"Leave the demo" = "데모 종료";
+"Demo" = "데모";
+"Not available in the demo." = "데모에서는 사용할 수 없어요.";

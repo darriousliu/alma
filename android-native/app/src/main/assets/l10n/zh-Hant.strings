@@ -1900,7 +1900,11 @@
 "Add It Again" = "重新安裝";
 "Reload the extension once" = "把擴充功能重新載入一次";
 "Press the reload button on Alma's card. After that it updates by itself." = "點一下 Alma 卡片上的重新載入按鈕，以後它會自動更新。";
-"Open this chat in Alma on your computer: the steps and the folder are there." = "在電腦上開啟 Alma 裡的這個對話，那裡有安裝步驟和要拖的資料夾。";
+"Open this chat in Alma on your computer and add it there." = "在電腦上開啟 Alma 裡的這個對話，在那裡新增。";
+"Add to %@" = "新增到 %@";
+"Add by Hand" = "手動新增";
+"Web Store" = "應用程式商店";
+"Add Alma Browser on the page that opened on your computer" = "在電腦上開啟的頁面裡新增 Alma Browser";
 "Coding agents" = "程式設計代理程式";
 "Not installed" = "未安裝";
 "Update" = "更新";
