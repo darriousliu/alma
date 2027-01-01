@@ -1612,6 +1612,7 @@
 "This agent's folder isn't on the computer." = "이 에이전트의 폴더가 컴퓨터에 없어요.";
 "Not a git repository" = "git 저장소가 아니에요";
 "Couldn't read git" = "Git 정보를 읽지 못했어요";
+"Update Alma on the computer that connects to %@ to see its git here." = "여기서 Git을 보려면 %@에 연결하는 컴퓨터의 Alma를 업데이트하세요.";
 "Discard changes to %@?" = "%@의 변경 사항을 버릴까요?";
 "Discard Changes" = "변경 사항 버리기";
 "The file will be deleted. This can't be undone." = "파일이 삭제돼요. 되돌릴 수 없어요.";

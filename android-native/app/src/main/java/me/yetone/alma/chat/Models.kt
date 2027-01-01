@@ -221,6 +221,20 @@ data class Workspace(
         }
 
     companion object {
+        /** A folder on another of Herdr's machines (`hc machine`), which the
+         *  computer runs git in: no row of its own, the id names both
+         *  (server-go/internal/workspaces/machinegit.go). */
+        fun onMachine(machine: String, folder: String): Workspace = Workspace(
+            id = "machine~" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("$machine\u0000$folder".toByteArray()),
+            name = folder.split('/').lastOrNull { it.isNotEmpty() } ?: folder,
+            path = folder,
+            isTemporary = false,
+            isSession = false,
+            isWorktree = false,
+            parentWorkspaceId = null,
+            threadCount = 0,
+        )
+
         fun from(json: JsonValue?): Workspace? {
             val id = json?.get("id")?.string ?: return null
             return Workspace(

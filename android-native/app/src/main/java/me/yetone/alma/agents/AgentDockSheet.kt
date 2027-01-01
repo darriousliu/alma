@@ -241,7 +241,11 @@ private fun AgentDockRoot(
         val settings = LocalApp.current?.settings
         SectionNavBar(
             title,
-            AgentDockTab.entries.filter { t -> t == tab || settings == null || t.feature?.let(settings::shows) != false },
+            AgentDockTab.entries.filter { t ->
+                // No shell on a machine the computer only reaches through Herdr.
+                (t != AgentDockTab.Terminal || model.machine == null) &&
+                    (t == tab || settings == null || t.feature?.let(settings::shows) != false)
+            },
             tab, { it.label }, onTab,
             onDone = onDismiss,
             leading = {

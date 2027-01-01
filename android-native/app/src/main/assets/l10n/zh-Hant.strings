@@ -1348,6 +1348,7 @@
 "This agent's folder isn't on the computer." = "這個 Agent 的資料夾不在電腦上。";
 "Not a git repository" = "不是 Git 儲存庫";
 "Couldn't read git" = "無法讀取 Git";
+"Update Alma on the computer that connects to %@ to see its git here." = "請更新連線到 %@ 的那台電腦上的 Alma，才能在這裡檢視它的 Git。";
 "Discard changes to %@?" = "放棄對 %@ 的更改？";
 "Discard Changes" = "放棄更改";
 "The file will be deleted. This can't be undone." = "這個檔案會被刪除，無法撤銷。";

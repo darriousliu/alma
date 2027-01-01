@@ -333,7 +333,7 @@ fun AgentPaneView(paneID: String) {
         if (pane == null || dock != null || agents == null) return@LaunchedEffect
         app.backend(computer)?.let {
             dockTab = tab
-            dock = AgentDockModel(paneID, pane.cwd, it, agents.chatModel(paneID))
+            dock = AgentDockModel(paneID, pane.cwd, it, agents.chatModel(paneID), shown(pane)?.machine)
         }
     }
     val back: @Composable RowScope.() -> Unit = {
@@ -512,9 +512,10 @@ fun AgentPaneView(paneID: String) {
                     val appsItems = buildList {
                         add(MenuItem.Header(app.pairings.firstOrNull { it.id == (computer ?: app.pairing?.id) }?.title ?: L10n.tr("Computer")))
                         val cwd = pane.cwd
+                        val machine = shown(pane)?.machine
                         fun dockTo(tab: AgentDockTab) {
                             Haptics.selection()
-                            if (cwd != null) app.backend(computer)?.let { dock = AgentDockModel(paneID, cwd, it, agents.chatModel(paneID)) }
+                            if (cwd != null) app.backend(computer)?.let { dock = AgentDockModel(paneID, cwd, it, agents.chatModel(paneID), machine) }
                             dockTab = tab
                         }
                         if (cwd != null) {
@@ -523,7 +524,7 @@ fun AgentPaneView(paneID: String) {
                                 add(MenuItem("Changes", "plus.forwardslash.minus") { dockTo(AgentDockTab.Changes) })
                                 add(MenuItem("Git", "arrow.triangle.branch") { dockTo(AgentDockTab.Git) })
                             }
-                            if (app.settings.shows(Feature.Terminal)) add(MenuItem("Terminal", "terminal") { dockTo(AgentDockTab.Terminal) })
+                            if (machine == null && app.settings.shows(Feature.Terminal)) add(MenuItem("Terminal", "terminal") { dockTo(AgentDockTab.Terminal) })
                         }
                         if (app.hasScreen(computer)) add(MenuItem("Desktop", "display.menu") {
                             Haptics.selection()
