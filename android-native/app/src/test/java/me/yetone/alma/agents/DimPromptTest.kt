@@ -4,20 +4,23 @@ import me.yetone.alma.support.JsonValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeNotNull
 import org.junit.Test
 import java.io.File
 
 /** Dim's recorded screens, and what the server reads off them
  *  (server-go/internal/herdr/dimprompt_test.go): every client reads the same. */
 class DimPromptTest {
-    private val dir: File = generateSequence(File("").absoluteFile) { it.parentFile }
+    private val dirOrNull: File? = generateSequence(File("").absoluteFile) { it.parentFile }
         .map { File(it, "server-go/internal/herdr/testdata/dimscreens") }
-        .first { it.isDirectory }
+        .firstOrNull { it.isDirectory }
 
     private fun keys(v: JsonValue?): List<List<String>>? = v?.array?.map { g -> g.array.orEmpty().map { it.string!! } }
 
     @Test
     fun readsWhatTheServerReads() {
+        assumeNotNull("server-go herdr dimscreens testdata is not synced in this android-only fork", dirOrNull)
+        val dir = dirOrNull!!
         val list = JsonValue.parse(File(dir, "want.json").readText())!!.array!!
         assertTrue("${list.size} screens", list.size > 30)
         for (c in list) {
