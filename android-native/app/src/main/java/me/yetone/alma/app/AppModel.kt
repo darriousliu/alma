@@ -202,7 +202,13 @@ class AppModel private constructor(
 
     var settings by mutableStateOf(AppSettings.from(null)); private set
     var models by mutableStateOf<List<ModelInfo>>(emptyList()); private set
-    var threads by mutableStateOf<List<ChatThread>>(emptyList()); private set
+    private var threadsState by mutableStateOf<List<ChatThread>>(emptyList())
+    var threads: List<ChatThread>
+        get() = threadsState
+        private set(list) {
+            threadsState = list
+            bots.noteChats(list) // which bot each is with
+        }
     var generatingIds by mutableStateOf<Set<String>>(emptySet()); private set
     /** Alma thread IDs with an active background subagent run still streaming. */
     var subagentWorkingIds by mutableStateOf<Set<String>>(emptySet()); private set

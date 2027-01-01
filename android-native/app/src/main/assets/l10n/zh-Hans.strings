@@ -1199,6 +1199,7 @@
 "Go to Chat…" = "前往对话…";
 "Search Chats" = "搜索对话";
 "New Chat" = "新对话";
+"New Topic" = "新话题";
 "Error ID: %@" = "错误 ID：%@";
 "Inbox" = "收件箱";
 "To Do" = "待办";
@@ -2032,3 +2033,4 @@
 "OpenAI compatible" = "OpenAI 兼容";
 "Keys and Trackpad" = "键盘和触控板";
 "Hide Keys and Trackpad" = "隐藏键盘和触控板";
+"Update Alma on your computer to open several chats with a bot." = "更新电脑上的 Alma 后才能和一个机器人同时开几个对话。";

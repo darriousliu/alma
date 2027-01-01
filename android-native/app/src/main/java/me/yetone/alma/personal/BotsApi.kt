@@ -582,6 +582,13 @@ suspend fun AlmaApi.newBotDM(id: String): String {
     return j?.get("threadId")?.string?.takeIf { it.isNotEmpty() } ?: throw ApiError(500, "Missing DM threadId")
 }
 
+/** One more chat with the bot, or a fresh one in the place of [replacing] (BotTopics). */
+suspend fun AlmaApi.openBotChat(id: String, replacing: String?): String {
+    val body = if (replacing != null) JsonValue.of("replace" to replacing) else JsonValue.Obj(emptyMap())
+    val j = check(backend.post("/api/bots/${encodeSeg(id)}/chats", body)).json
+    return j?.get("threadId")?.string?.takeIf { it.isNotEmpty() } ?: throw ApiError(500, "Missing threadId")
+}
+
 suspend fun AlmaApi.decideBotProposal(id: String, approve: Boolean) {
     check(backend.post("/api/bots/proposals/${encodeSeg(id)}", JsonValue.of("decision" to if (approve) "approve" else "deny")))
 }

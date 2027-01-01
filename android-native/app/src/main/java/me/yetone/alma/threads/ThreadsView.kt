@@ -564,7 +564,7 @@ fun ThreadsView(app: AppModel) {
     val hubIds by remember(app) {
         derivedStateOf {
             val b = app.bots
-            if (BotsSidebar.shows(b.supported, b.loaded, b.bots)) BotsSidebar.cardThreadIds(b.bots, b.rooms) else null
+            if (BotsSidebar.shows(b.supported, b.loaded, b.bots)) BotsSidebar.cardThreadIds(b.bots, b.rooms, b.chatBot) else null
         }
     }
     val botsListed = !searching && hubIds != null
@@ -777,7 +777,7 @@ fun ThreadsView(app: AppModel) {
         BotsHubActions(
             openBot = { bot ->
                 Haptics.selection()
-                val dm = bot.dmThreadId
+                val dm = me.yetone.alma.personal.BotTopics.behindFace(app, bot)
                 // Alma's is her own conversation, wherever it stands here.
                 val alma = if (bot.isDefault) personalId ?: dm else null
                 when {
@@ -789,6 +789,7 @@ fun ThreadsView(app: AppModel) {
             },
             openThread = { id -> Haptics.selection(); open(id) },
             newChat = { bot -> attempt { me.yetone.alma.personal.BotNewChat.start(app, bot) } },
+            newTopic = { bot -> attempt { me.yetone.alma.personal.BotTopics.start(app, bot) } },
             newBot = { botsSheet = BotsSheet(newBot = true) },
             newRoom = { bot -> botsSheet = BotsSheet(newRoom = true, withBot = bot?.id) },
             manage = { botsSheet = BotsSheet() },
@@ -946,8 +947,9 @@ fun ThreadsView(app: AppModel) {
         val bots = app.bots.bots
         val rooms = app.bots.rooms
         val arranged = app.bots.arranged == true
-        val faces = remember(botsShown, bots, rooms, shape.spoke, personalEntryShown, arranged) {
-            if (botsShown) BotsSidebar.faces(BotsSidebar.shownBots(bots, hidingAlma = personalEntryShown), rooms, shape.spoke, arranged) else emptyList()
+        val chatBot = app.bots.chatBot
+        val faces = remember(botsShown, bots, rooms, shape.spoke, personalEntryShown, arranged, chatBot) {
+            if (botsShown) BotsSidebar.faces(BotsSidebar.shownBots(bots, hidingAlma = personalEntryShown), rooms, shape.spoke, arranged, chatBot) else emptyList()
         }
         BotFaces(app, alma, faces, bots = botsShown, hubActions)
     }

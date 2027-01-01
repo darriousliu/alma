@@ -1224,6 +1224,7 @@
 "Go to Chat…" = "채팅으로 이동…";
 "Search Chats" = "채팅 검색";
 "New Chat" = "새 채팅";
+"New Topic" = "새 주제";
 "Error ID: %@" = "오류 ID: %@";
 "Inbox" = "Inbox";
 "To Do" = "할 일";
@@ -2401,6 +2402,7 @@
 "Couldn't start a new chat" = "새 채팅을 시작하지 못했어요";
 "Start over with this bot in a new chat; this one is archived" = "이 봇과 새 채팅으로 다시 시작해요. 지금 채팅은 아카이브돼요";
 "Update Alma on your computer to start a new chat with a bot." = "봇과 새 채팅을 시작하려면 컴퓨터의 Alma를 업데이트하세요.";
+"Update Alma on your computer to open several chats with a bot." = "봇과 여러 채팅을 열려면 컴퓨터의 Alma를 업데이트하세요.";
 "Providers" = "Provider";
 "%lld models" = "모델 %lld개";
 "Provider" = "Provider";

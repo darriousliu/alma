@@ -8,6 +8,7 @@ package me.yetone.alma.chat
 import me.yetone.alma.agents.bottomInset
 import me.yetone.alma.support.L10n
 import me.yetone.alma.threads.NewReplies
+import me.yetone.alma.personal.BotTopics
 import me.yetone.alma.personal.LocalPersonalChat
 import me.yetone.alma.personal.PersonalStamp
 import androidx.compose.animation.AnimatedVisibility
@@ -299,6 +300,8 @@ fun ChatView(
     LaunchedEffect(lead?.links) { lead?.links?.let { model.leading = it.lead?.active == true } }
     var handOff by remember { mutableStateOf(false) }
     var scheduleShown by remember { mutableStateOf(false) }
+    // Why a bot's new topic couldn't be started.
+    var topicError by remember { mutableStateOf<String?>(null) }
     val export = remember(model) { ThreadExportDoor() }
     val exportContext = androidx.compose.ui.platform.LocalContext.current
     // The side chat over this one (SideChatPage.kt): a quick question beside
@@ -311,8 +314,10 @@ fun ChatView(
     // The chat's own actions: held on the title, and in the composer's More
     // (which has the model beside it, so not Change Model).
     fun chatMenu(showsModel: Boolean): List<MenuItem> = buildList {
-        // A bot's chat goes by the bot's name, changed on the bot's page.
-        if (app.bots.dmBot(model.threadId)?.isDefault != false) add(MenuItem("Rename", "pencil", enabled = app.status.isOnline && model.thread != null) {
+        val withBot = app.bots.dmBot(model.threadId)
+        if (withBot != null) addAll(BotTopics.menu(app, withBot, model.threadId) { topicError = it })
+        // A bot's main chat goes by the bot's name, changed on the bot's page.
+        if (withBot?.isDefault != false || withBot.dmThreadId != model.threadId) add(MenuItem("Rename", "pencil", enabled = app.status.isOnline && model.thread != null) {
             rename = RenameDraft.begin(model.threadId, model.title)
         })
         if (showsModel) add(MenuItem("Change Model", "cpu") { showModelPicker = true })
@@ -1046,6 +1051,13 @@ fun ChatView(
         }
         // A reading that made no sound says why, rather than a speaker that
         // just goes back to idle (Discord: tangcuyu).
+        topicError?.let { why ->
+            me.yetone.alma.design.IosAlert(
+                "Couldn't start a new chat", why,
+                listOf(me.yetone.alma.design.AlertButton("OK", me.yetone.alma.design.AlertButton.Role.Cancel)),
+                onDismiss = { topicError = null },
+            )
+        }
         VoiceOut.failure?.let { why ->
             me.yetone.alma.design.IosAlert(
                 "Couldn't Read Aloud", why,
@@ -1566,7 +1578,7 @@ fun ChatView(
                         // lives, what answers, and whether it is pinned.
                         val maxW = if (paneWidth > 0) max(140f, paneWidth - 176f).dp else 240.dp
                         TitleCapsule(
-                            titleBot?.name ?: ChatThread.displayTitle(model.title), maxW,
+                            titleBot?.takeIf { it.dmThreadId == model.threadId }?.name ?: ChatThread.displayTitle(model.title), maxW,
                             Modifier.pointerInput(Unit) {
                                 detectTapGestures(onLongPress = {
                                     Haptics.impact(Haptics.Impact.Medium)

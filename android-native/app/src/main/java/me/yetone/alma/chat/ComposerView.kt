@@ -155,6 +155,8 @@ import me.yetone.alma.design.Motion
 import me.yetone.alma.design.LocalReduceMotion
 import me.yetone.alma.personal.BotNewChat
 import me.yetone.alma.personal.BotProfile
+import me.yetone.alma.personal.BotTopics
+import me.yetone.alma.personal.topicBot
 import me.yetone.alma.personal.LocalPersonalChat
 import me.yetone.alma.design.Sym
 import me.yetone.alma.design.Sys
@@ -725,7 +727,9 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
         Haptics.impact(Haptics.Impact.Light)
         app.scope.launch {
             try {
-                val tid = BotNewChat.start(app, bot, draft)
+                // In a topic the new one takes the topic's place, never the bot's main chat's.
+                val topic = app.bots.topicBot(model.threadId) != null
+                val tid = if (topic) BotTopics.start(app, bot, replacing = model.threadId, draft = draft) else BotNewChat.start(app, bot, draft)
                 text = ""
                 tokens = emptyList()
                 if (draftKey != null) {
