@@ -565,6 +565,8 @@ data class PendingPrompt(
     /** Which of [tabs] is up: the question's header, or Submit on the
      *  screen that reviews the answers. */
     val tab: Int? = null,
+    /** What submits it, where no cursor goes to its row (Dim). */
+    val submitKeys: List<List<String>>? = null,
 ) {
     data class Tab(val label: String, val done: Boolean)
 
@@ -643,6 +645,8 @@ data class PendingPrompt(
         /** What answers it in place of its number: groups of keys, a pause
          *  between them (agy's approval panel, [agyApprovalOptions]). */
         val keys: List<List<String>>? = null,
+        /** The choice takes the user's words, in a field [keys] open (Dim). */
+        val write: Write? = null,
     ) {
         val id: String get() = number
 
@@ -656,6 +660,10 @@ data class PendingPrompt(
         /** A row for the user's words that still shows its hint. */
         val hasNoWordsYet: Boolean get() = label.startsWith("Type something") || isWriteIn
     }
+
+    /** How words go into a choice's field: as many erased as it holds, then
+     *  the words, then the keys that send them. */
+    data class Write(val erase: Int, val done: List<List<String>>)
 
     /** The keys an option takes in place of its number or a move to its row. */
     fun keys(number: String): List<List<String>>? = options.firstOrNull { it.number == number }?.keys
@@ -749,6 +757,7 @@ data class PendingPrompt(
      *  "Write-in...". */
     fun isFreeText(i: Int): Boolean {
         val option = options[i]
+        if (option.write != null || option.keys != null) return option.write != null
         if (option.hasNoWordsYet) return true
         return submit != null && option.checked != null && i == options.indexOfLast { it.checked != null }
     }
@@ -895,6 +904,7 @@ data class PendingPrompt(
             var whole = blankHcNotes(screen.split("\n"))
             agyApproval(whole)?.let { return it }
             ompApproval(whole)?.let { return it }
+            DimPrompt.read(whole)?.let { return it }
             ompSwitchSheet(whole)?.let { return it }
             val off = maxOf(0, whole.size - 40)
             var raw = whole.subList(off, whole.size)
@@ -1170,8 +1180,8 @@ data class PendingPrompt(
          *  herdr.InputBoxShows. */
         fun inputBoxShows(screen: String): Boolean {
             val lines = blankHcNotes(screen.split("\n"))
-            // agy's and omp's approval panels stand over their input boxes.
-            if (agyApprovalRow(lines) >= 0 || ompApprovalRow(lines) >= 0) return false
+            // agy's, omp's and Dim's panels stand over their input boxes.
+            if (agyApprovalRow(lines) >= 0 || ompApprovalRow(lines) >= 0 || DimPrompt.read(lines) != null) return false
             var h = hintRow(lines)
             if (h < 0) {
                 val last = lines.indexOfLast { trimFrame(it).isNotEmpty() }
@@ -1409,7 +1419,7 @@ data class PendingPrompt(
          *  herdr.ScreenDialog. */
         fun screenDialog(screen: String): Boolean {
             val lines = blankHcNotes(screen.split("\n"))
-            if (agyApprovalRow(lines) >= 0 || ompApprovalRow(lines) >= 0 || ompSwitchSheet(lines) != null) return true
+            if (agyApprovalRow(lines) >= 0 || ompApprovalRow(lines) >= 0 || ompSwitchSheet(lines) != null || DimPrompt.read(lines) != null) return true
             val h = hintRow(lines)
             // Keys above the input box are the transcript's: a dialog takes its place.
             return h >= 0 && !underInputBox(lines, h) && !inputBoxBelow(lines, h)
@@ -1436,7 +1446,7 @@ data class PendingPrompt(
 
         /** A choice's label with the row it wraps onto: a space between
          *  words, none between Chinese or Japanese characters. */
-        private fun join(label: String, more: String): String {
+        internal fun join(label: String, more: String): String {
             if (label.isEmpty()) return more
             val l = codePoints(label).last()
             val m = codePoints(more).firstOrNull() ?: return label
