@@ -2513,7 +2513,10 @@ class ScreenLiveModel(private val app: AppModel, private val computer: String? =
     }
 
     /** The computer's name, as its pairing has it. */
-    val computerName: String get() = backend?.displayName ?: ""
+    val computerName: String get() {
+        val home = app.root ?: app
+        return home.pairings.firstOrNull { it.id == computerKey }?.title ?: home.pairing?.title ?: backend?.displayName ?: ""
+    }
     /** The link to the computer is end-to-end encrypted. */
     val linkEncrypted: Boolean get() = backend?.isEncrypted ?: false
 

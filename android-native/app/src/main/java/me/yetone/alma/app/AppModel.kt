@@ -625,6 +625,19 @@ class AppModel private constructor(
         connect()
     }
 
+    /**
+     * Names a paired computer on this phone, connected or not: several of
+     * one model all say "MacBook Pro" (GitHub: alma-releases#1165). An
+     * empty name, or its own, gives it its own name back.
+     */
+    fun rename(id: String, typed: String) {
+        val p = pairings.firstOrNull { it.id == id } ?: return
+        val alias = typed.trim().takeIf { it.isNotEmpty() && it != p.ownName }
+        PairingStore.setAlias(alias, id)
+        pairings = pairings.map { if (it.id == id) it.copy(alias = alias) else it }
+        if (pairing?.id == id) pairing = pairing?.copy(alias = alias)
+    }
+
     fun unpair() { pairing?.id?.let { forget(it) } }
 
     fun forget(id: String) {
@@ -1802,11 +1815,13 @@ class AppModel private constructor(
 
     private fun retire(old: Pairing, into: String) {
         PairingScoped.adopt(old.id, into)
+        PairingStore.handAlias(old, into)
         PairingStore.remove(old.id)
         DeviceIdentity.forget(old.link)
         me.yetone.alma.agents.AgentCache.forPairing(old.id)?.clear()
         me.yetone.alma.chat.ThreadCache.forPairing(old.id)?.clear()
         pairings = PairingStore.loadAll()
+        pairings.firstOrNull { it.id == pairing?.id }?.let { pairing = pairing?.copy(alias = it.alias) }
     }
 
     suspend fun refreshThreads() {

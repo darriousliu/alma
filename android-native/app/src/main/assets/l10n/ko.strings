@@ -257,6 +257,7 @@
 "Forget" = "지우기";
 "Forget %@?" = "%@ 등록을 해제할까요?";
 "Forget this device" = "이 기기 등록 해제";
+"Rename Device" = "기기 이름 변경";
 "Frees %@. Voice input switches back to Apple until you download it again." = "%@의 공간이 확보돼요. 다시 다운로드할 때까지 음성 입력은 Apple 음성 인식으로 전환돼요.";
 "From the Volcengine console → Doubao Speech → Streaming Speech Recognition (big model). Keys stay in this device's Keychain; audio goes to Volcengine while you dictate." = "Volcengine 콘솔 → Doubao Speech → Streaming Speech Recognition(대형 모델)에서 받을 수 있어요. 키는 이 기기의 키체인에 보관되고, 받아쓰는 동안 오디오가 Volcengine으로 전송돼요.";
 "Full screen" = "전체 화면";

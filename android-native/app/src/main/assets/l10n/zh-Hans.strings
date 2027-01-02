@@ -257,6 +257,7 @@
 "Forget" = "忘记";
 "Forget %@?" = "忘记 %@？";
 "Forget this device" = "忘记此设备";
+"Rename Device" = "重命名设备";
 "Frees %@. Voice input switches back to Apple until you download it again." = "可释放 %@。在重新下载之前，语音输入会切回 Apple 的识别。";
 "From the Volcengine console → Doubao Speech → Streaming Speech Recognition (big model). Keys stay in this device's Keychain; audio goes to Volcengine while you dictate." = "在火山引擎控制台 → 豆包语音 → 流式语音识别（大模型）中获取。密钥保存在本机钥匙串中；听写时音频会发送到火山引擎。";
 "Full screen" = "全屏";
