@@ -643,11 +643,11 @@ private fun RoomMembersSheet(app: AppModel, room: BotRoom, onDismiss: () -> Unit
         return BotRoomModels.caption(b.slug, null, BotRoomModels.runs(b.name, key, app.models))
     }
 
-    IosSheet(onDismiss = onDismiss, background = Theme.Surface.grouped, grabber = false) {
+    IosSheet(onDismiss, rememberSheetState(skipPartiallyExpanded = false), twoDetents = true, background = Theme.Surface.grouped) {
         Box(Modifier.fillMaxSize()) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(top = 66.dp, bottom = 24.dp).iosBottomSafeArea(),
+                    .padding(top = 55.dp, bottom = 24.dp).iosBottomSafeArea(),
             ) {
                 error?.let {
                     T(it, IosFont.footnote, Theme.Text.destructive, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
@@ -737,11 +737,11 @@ private fun RoomGoalEditorSheet(app: AppModel, room: BotRoom, onDismiss: () -> U
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    IosSheet(onDismiss = onDismiss, background = Theme.Surface.grouped, grabber = false) {
+    IosSheet(onDismiss, rememberSheetState(skipPartiallyExpanded = false), twoDetents = true, background = Theme.Surface.grouped) {
         Box(Modifier.fillMaxSize()) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(top = 66.dp, bottom = 24.dp).iosBottomSafeArea(),
+                    .padding(top = 55.dp, bottom = 24.dp).iosBottomSafeArea(),
             ) {
                 error?.let {
                     T(it, IosFont.footnote, Theme.Text.destructive, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
@@ -795,11 +795,11 @@ private fun RoomTaskEditorSheet(app: AppModel, room: BotRoom, onDismiss: () -> U
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    IosSheet(onDismiss = onDismiss, background = Theme.Surface.grouped, grabber = false) {
+    IosSheet(onDismiss, rememberSheetState(skipPartiallyExpanded = false), twoDetents = true, background = Theme.Surface.grouped) {
         Box(Modifier.fillMaxSize()) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(top = 66.dp, bottom = 24.dp).iosBottomSafeArea(),
+                    .padding(top = 55.dp, bottom = 24.dp).iosBottomSafeArea(),
             ) {
                 error?.let {
                     T(it, IosFont.footnote, Theme.Text.destructive, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
@@ -1764,11 +1764,11 @@ private fun JoinGroupSheet(app: AppModel, bot: BotProfile, onJoined: () -> Unit,
         }
     }
 
-    IosSheet(onDismiss = onDismiss, background = Theme.Surface.grouped, grabber = false) {
+    IosSheet(onDismiss, rememberSheetState(skipPartiallyExpanded = false), twoDetents = true, background = Theme.Surface.grouped) {
         Box(Modifier.fillMaxSize()) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(top = 66.dp, bottom = 24.dp).iosBottomSafeArea(),
+                    .padding(top = 55.dp, bottom = 24.dp).iosBottomSafeArea(),
             ) {
                 error?.let {
                     T(it, IosFont.footnote, Theme.Text.destructive, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
@@ -1884,11 +1884,11 @@ private fun BindChannelSheet(
         }
     }
 
-    IosSheet(onDismiss = onDismiss, background = Theme.Surface.grouped, grabber = false) {
+    IosSheet(onDismiss, rememberSheetState(skipPartiallyExpanded = false), twoDetents = true, background = Theme.Surface.grouped) {
         Box(Modifier.fillMaxSize()) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(top = 66.dp, bottom = 24.dp).iosBottomSafeArea(),
+                    .padding(top = 55.dp, bottom = 24.dp).iosBottomSafeArea(),
             ) {
                 error?.let {
                     T(it, IosFont.footnote, Theme.Text.destructive, Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
