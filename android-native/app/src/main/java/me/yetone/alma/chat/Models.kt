@@ -542,6 +542,14 @@ data class ChatMessage(
                     endResources.isEmpty() && metadata.voice == null && metadata.raw["personal"] == null && metadata.reactions.isEmpty()
         }
 
+    /** A failure ended this reply and the person didn't: what it says may be
+     *  half of it, or nothing but its steps. A `genfail-` row is the error
+     *  itself, so it needs no second word. Same rule as the desktop's
+     *  msgWasCut (msg_interrupted.go). */
+    val wasCut: Boolean
+        get() = role == MessageRole.Assistant && metadata.turnEndReason == "error" &&
+            metadata.raw["stopped"]?.bool != true && !id.startsWith("genfail-")
+
     fun reindexParts() = copy(parts = parts.mapIndexed { i, p -> p.copy(index = i) })
 
     companion object {

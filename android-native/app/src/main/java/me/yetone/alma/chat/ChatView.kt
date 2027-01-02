@@ -590,7 +590,8 @@ fun ChatView(
         if (awaiting) TextPace.await(awaitId)
         onDispose { if (awaiting) TextPace.stopAwaiting(awaitId) }
     }
-    val hasError = model.lastError != null
+    val cut = CutReply.of(messages, model.isGenerating, model.lastError, room = botRoom != null)
+    val hasError = model.lastError != null || cut != null
     val hasStoppedSteers = model.stoppedUnprocessedSteerCount > 0 && !model.isGenerating
     // The last turn needed the user's browser, and Alma's extension isn't in it.
     val guideWant = remember(messages) { BrowserGuide.want(messages) }?.takeIf { it.messageId !in BrowserGuide.Closed.ids }
@@ -1277,6 +1278,7 @@ fun ChatView(
                                     delete = if (unsent) ({ model.discardUnsent() }) else null,
                                 ) { app.scope.launch { model.retryLast() } }
                             }
+                            cut?.let { CutReplyRow(it, model, app) }
                             if (hasStoppedSteers) {
                                 StoppedSteersRow(
                                     count = model.stoppedUnprocessedSteerCount,
@@ -1828,7 +1830,7 @@ fun StoppedSteersRow(count: Int, send: () -> Unit, dismiss: () -> Unit) {
 }
 
 @Composable
-fun ErrorRow(text: String, edit: (() -> Unit)? = null, delete: (() -> Unit)? = null, retry: () -> Unit) {
+fun ErrorRow(text: String, edit: (() -> Unit)? = null, delete: (() -> Unit)? = null, action: String = "Retry", retry: (() -> Unit)?) {
     var confirmingDelete by remember { mutableStateOf(false) }
     var detailsOpen by remember(text) { mutableStateOf(false) }
     var copied by remember(text) { mutableStateOf(false) }
@@ -1888,7 +1890,7 @@ fun ErrorRow(text: String, edit: (() -> Unit)? = null, delete: (() -> Unit)? = n
                     Sym("trash", tint = Theme.Text.destructive, contentDescription = "Delete",
                         modifier = Modifier.pressable { confirmingDelete = true })
                 }
-                T("Retry", IosFont.subheadline.semibold, Theme.accent, Modifier.pressable { retry() })
+                if (retry != null) T(action, IosFont.subheadline.semibold, Theme.accent, Modifier.pressable { retry() })
             }
         }
         if (detailsOpen && split.detail != null) {
