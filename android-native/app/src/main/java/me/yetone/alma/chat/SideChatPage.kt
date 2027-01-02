@@ -232,7 +232,7 @@ internal fun AppModel.sideChat(parent: String, agent: SideAgent?, beside: Thread
         openThreadModel(id)?.let { return it }
         if (!id.startsWith(SIDE_DRAFT_PREFIX)) return sideChat(id, side)
     }
-    val side = SideChat(SideRecord(parent), agent)
+    val side = SideChat(SideRecord(parent, run = settings.sideChatCanRun && agent?.away != true), agent)
     return lazyDraftModel(SIDE_DRAFT_PREFIX + UUID.randomUUID().toString().uppercase(), L10n.tr("Side Chat")) { it.beginSide(side, beside, asks) }
 }
 

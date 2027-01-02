@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import me.yetone.alma.agents.AgentCommand
 import me.yetone.alma.agents.HerdrRewind
 import me.yetone.alma.networking.AlmaApi
+import me.yetone.alma.networking.AppSettings
 import me.yetone.alma.networking.Backend
 import me.yetone.alma.networking.BackendSocket
 import me.yetone.alma.networking.HttpResponse
@@ -174,5 +175,12 @@ class SideChatTest {
             val t = L10n.Table().apply { for (f in listOf("$l.strings", "$l.android.strings")) load(File("src/main/assets/l10n/$f").readText()) }
             for (k in keys) assertNotEquals("$l: $k", k, t.lookup(k) ?: k)
         }
+    }
+
+    /** Settings → Chat "Side chats can run commands" on the computer, off
+     *  unless set (GitHub: #1387). */
+    @Test fun sideChatsMayRunBySetting() {
+        assertTrue(AppSettings.from(JsonValue.parse("""{"chat":{"sideChatCanRun":true}}""")).sideChatCanRun)
+        assertFalse(AppSettings.from(JsonValue.parse("{}")).sideChatCanRun)
     }
 }
