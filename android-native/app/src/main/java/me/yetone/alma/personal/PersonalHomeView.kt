@@ -80,8 +80,17 @@ enum class PersonalTab {
 /** Which thread is "the" conversation, per paired computer. */
 object PersonalThread {
     private fun key(pairingId: String?) = "personal.thread.${pairingId ?: "none"}"
-    fun stored(pairingId: String?): String? = Defaults.string(key(pairingId))
-    fun store(id: String, pairingId: String?) = Defaults.set(key(pairingId), id)
+    /** Bumped on [store]: the chat list reads the id where it draws, and a
+     *  list drawn before the change took the old one for hers, so a tap on it
+     *  opened the new one (GitHub: alma-releases#1160). */
+    private var changes by me.yetone.alma.support.sharedIntStateOf(0)
+
+    fun stored(pairingId: String?): String? = changes.let { Defaults.string(key(pairingId)) }
+    fun store(id: String, pairingId: String?) {
+        if (Defaults.string(key(pairingId)) == id) return
+        Defaults.set(key(pairingId), id)
+        changes++
+    }
 
     /**
      * The conversation was on the list and is not any more (deleted on the

@@ -58,15 +58,39 @@ object AlmaMain {
      * (X: @T_t__biu): what is typed but not sent goes along, and home moves
      * there. Nothing is opened: whoever is somewhere else stays there.
      */
-    fun follow(app: AppModel, from: String, to: String) {
+    fun follow(app: AppModel, from: String, to: String, byHerself: Boolean = true) {
         val pairing = app.pairing?.id
         if (from == to || PersonalThread.devThread != null || PersonalThread.stored(pairing) != from) return
         moveDraft(pairing, from, to)
         val typing = app.openThreadModel(from)?.composerFocused == true
         switchTo(to, pairing)
-        movedFrom = from
+        if (byHerself) movedFrom = from
         if (typing) app.threadModel(to).focusComposer()
     }
+
+    /**
+     * Another device made [main] her conversation (New Chat on the
+     * computer): this phone goes along at once. It used to hear of it only
+     * when it connected again, and wrote in the old one until then. The
+     * computer is asked again first: the event may be from before a change
+     * made here.
+     */
+    fun changedElsewhere(app: AppModel, main: String?) {
+        val pairing = app.pairing?.id
+        if (!mayFollow(PersonalThread.stored(pairing), main)) return
+        val api = app.api ?: return
+        app.scope.launch {
+            val now = runCatching { api.personalOverview()?.threadId }.getOrNull()
+            val from = PersonalThread.stored(pairing)
+            if (app.pairing?.id != pairing || from == null || now == null || !mayFollow(from, now)) return@launch
+            if (app.threads.none { it.id == now } && !api.threadExists(now)) return@launch
+            follow(app, from, now, byHerself = false)
+        }
+    }
+
+    /** Nothing kept here yet (or a draft): home finds hers by itself. */
+    fun mayFollow(stored: String?, main: String?): Boolean =
+        !main.isNullOrEmpty() && !stored.isNullOrEmpty() && stored != main && !stored.startsWith("draft-")
 
     fun moveDraft(pairing: String?, from: String, to: String) {
         val typed = ComposerDrafts.load(pairing, from)

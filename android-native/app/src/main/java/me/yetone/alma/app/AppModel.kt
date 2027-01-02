@@ -3357,7 +3357,10 @@ class AppModel private constructor(
                 me.yetone.alma.chat.ToolGroupSummaryStore.applyJson(e.data["segmentKey"]?.string, e.data["summaries"])
             }
             // A run started, moved on, finished or is waiting: the chips refetch.
-            "personal_state_changed" -> personalRuns.changed(api)
+            "personal_state_changed" -> {
+                personalRuns.changed(api)
+                me.yetone.alma.personal.AlmaMain.changedElsewhere(this, e.data["mainThreadId"]?.string)
+            }
             // The topic changed: her conversation goes on in a new one.
             "personal_topic_started" -> {
                 val from = e.data["fromThreadId"]?.string

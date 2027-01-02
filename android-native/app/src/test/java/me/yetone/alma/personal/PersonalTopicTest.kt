@@ -40,6 +40,17 @@ class PersonalTopicTest {
         assertEquals("old words", ComposerDrafts.load("mac", "old"))
     }
 
+    /** New Chat on the computer: the phone goes along (GitHub: alma-releases#1160). */
+    @Test fun goesAlongWithAnotherDevice() {
+        assertTrue(AlmaMain.mayFollow("old", "new"))
+        assertFalse(AlmaMain.mayFollow("old", "old"))
+        // A computer that doesn't say; nothing kept here; a chat not made yet.
+        assertFalse(AlmaMain.mayFollow("old", null))
+        assertFalse(AlmaMain.mayFollow("old", ""))
+        assertFalse(AlmaMain.mayFollow(null, "new"))
+        assertFalse(AlmaMain.mayFollow("draft-1", "new"))
+    }
+
     @Test fun theSettingIsOffUntilAskedFor() {
         assertFalse(PersonalRules.from(JsonValue.parse("{}")).newTopics)
         assertTrue(PersonalRules.from(JsonValue.parse("""{"newTopics":true}""")).newTopics)
