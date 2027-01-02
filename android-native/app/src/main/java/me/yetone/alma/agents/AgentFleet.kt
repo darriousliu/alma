@@ -77,6 +77,54 @@ fun HerdrSnapshot.without(gone: Set<String>): HerdrSnapshot {
     return copy(workspaces = keptSpaces, tabs = keptTabs, panes = kept)
 }
 
+/** The Herdr Core of the computer this came from, as its own panes say. */
+val HerdrSnapshot.core: String?
+    get() = panes.firstOrNull { it.farMachine == null && !it.machineID.isNullOrEmpty() && !it.terminalID.isNullOrEmpty() }?.machineID
+
+/** What a computer lists of some others: the panes, and its names for those
+ *  computers. */
+class HerdrCopies(val panes: Set<String>, val machines: Set<String>) {
+    companion object { val NONE = HerdrCopies(emptySet(), emptySet()) }
+}
+
+/**
+ * The panes that run on the computers with these Herdr Cores, listed here as
+ * well because the cores are connected (`hc machine add`). A tab with a pane
+ * of this computer's own stays, and so does one a chat of its own started,
+ * under that chat ([parents]: each tab's, asked for only when there are such
+ * panes). As herdr.Snapshot.WithoutCores on the desktop.
+ */
+fun HerdrSnapshot.copies(cores: Set<String>, parents: () -> Map<String, String>): HerdrCopies {
+    if (cores.isEmpty()) return HerdrCopies.NONE
+    val theirs = HashMap<String, Boolean>()
+    val machines = HashSet<String>()
+    for (p in panes) {
+        val far = if (p.machineID in cores) p.farMachine else null
+        if (far != null) machines += far
+        theirs[p.tabID] = far != null && theirs[p.tabID] != false
+    }
+    if (machines.isEmpty()) return HerdrCopies.NONE
+    val up = parents()
+    fun underOwn(tab: String): Boolean {
+        var at = tab
+        repeat(8) {
+            at = up[at] ?: return false
+            if (theirs[at] != true) return true
+        }
+        return false
+    }
+    val gone = theirs.filter { (tab, all) -> all && !underOwn(tab) }.keys
+    return HerdrCopies(panes.filter { it.tabID in gone }.map { it.id }.toSet(), machines)
+}
+
+/** Without [copies], nor the workspaces on those computers left empty. */
+fun HerdrSnapshot.without(copies: HerdrCopies): HerdrSnapshot {
+    if (copies.machines.isEmpty()) return this
+    val s = without(copies.panes)
+    val held = s.tabs.map { it.workspaceID }.toSet()
+    return s.copy(workspaces = s.workspaces.filterNot { it.machine in copies.machines && it.id !in held })
+}
+
 /**
  * The agents of the computers the list shows, read as one: each read is the
  * computers' own, merged; each action goes to the computer the tab or pane is
@@ -90,6 +138,12 @@ class AgentFleet(
      *  herdr tick doesn't work it out again (PM-382). A member without one
      *  reads its live snapshot. */
     private val held: Map<String, HerdrSnapshot>? = null,
+    /** The Herdr Cores of the paired computers that aren't listed, when the
+     *  list's filter names one computer. With the cores connected, that one
+     *  lists the others' chats among its own: picking a computer showed the
+     *  chats of all of them. A computer that isn't paired has no list of its
+     *  own, so its chats stay. */
+    elsewhere: Set<String> = emptySet(),
 ) {
     class Member(
         /** The pairing's id. */
@@ -106,6 +160,12 @@ class AgentFleet(
     /** Each computer's snapshot as read now, to hold. */
     fun snapshots(): Map<String, HerdrSnapshot> = members.associate { it.id to snapshotOf(it) }
 
+    /** What the one computer listed shows of the ones in [elsewhere]. */
+    private val copies: HerdrCopies = members.singleOrNull()?.let { m ->
+        val s = snapshotOf(m)
+        s.copies(elsewhere) { AgentSwarmTeam.parents(s, m.model.swarms) }
+    } ?: HerdrCopies.NONE
+
     /**
      * Panes another listed computer serves as its own, by the ids the list
      * knows (X: @Orz_C). Computers whose Herdr Cores are connected to each
@@ -114,10 +174,11 @@ class AgentFleet(
      * different titles. A terminal is the same one where its core's id and
      * its address there agree (electron/herdr/core-ids.ts), never by its
      * title; the copy its own computer serves stays, and another computer's
-     * copy shows while its own one isn't answering. As AgentFleet.swift.
+     * copy shows while its own one isn't answering. With one computer
+     * listed: the panes of the ones in [elsewhere]. As AgentFleet.swift.
      */
     val mirrored: Set<String> = run {
-        if (members.size < 2) return@run emptySet()
+        if (members.size < 2) return@run copies.panes.map { HerdrScope.scoped(it, members[0].scope) }.toSet()
         val own = HashMap<String, String>()
         for (m in members) {
             if (!(m.model.connected && m.model.live && m.model.herdrOnline)) continue
@@ -140,7 +201,7 @@ class AgentFleet(
     /** Every listed computer's workspaces, tabs and panes, in the members' order.
      *  Single local computer fast path avoids list allocation and mirror checks. */
     val snapshot: HerdrSnapshot =
-        if (members.size == 1 && members[0].scope == null) snapshotOf(members[0])
+        if (members.size == 1) snapshotOf(members[0]).without(copies).scoped(members[0].scope)
         else mergedSnapshot(members.map { it.scope to snapshotOf(it) }).without(mirrored)
 
     /** More than one computer listed: each row says whose it is. */

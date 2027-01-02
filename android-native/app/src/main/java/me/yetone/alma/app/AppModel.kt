@@ -1072,7 +1072,10 @@ class AppModel private constructor(
         }
         // A filter naming a computer gone since lists them all.
         if (members.isEmpty()) return if (all) null else agentFleet(null, held)
-        return me.yetone.alma.agents.AgentFleet(members, held)
+        // The rest of them, which the filter leaves out.
+        val elsewhere = (listOf(agents) + peerPairings.mapNotNull { peerAgents[it.id] }.filter { it.available != false })
+            .filter { m -> members.none { it.model === m } }.mapNotNull { it.core }.toSet()
+        return me.yetone.alma.agents.AgentFleet(members, held, elsewhere)
     }
 
     /** Bumped on each change of [agentsComputer], so a read of it is observed. */

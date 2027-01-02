@@ -353,6 +353,10 @@ data class HerdrPane(
             return if (slash < 0) "$m|$t" to true else "$m|${t.substring(slash + 1)}" to false
         }
 
+    /** What the computer listing it calls the one it runs on; null for its own. */
+    val farMachine: String?
+        get() = terminalID?.let { t -> t.indexOf('/').takeIf { it >= 0 }?.let { t.substring(0, it) } }
+
     /** Its agent quit mid-turn and nothing runs there now: someone should look. */
     val exited: Boolean get() = agent == null && exitedAgent != null
 

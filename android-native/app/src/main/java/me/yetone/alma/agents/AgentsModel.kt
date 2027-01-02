@@ -283,6 +283,10 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
         AgentNotifications.remove(this, snapshot.panes.map { it.id }.toSet() - now)
     }
     var snapshot by mutableStateOf(HerdrSnapshot.empty); private set
+    /** The Herdr Core this computer runs, kept while it isn't answering.
+     *  Apart from [snapshot], so the list of another computer, which leaves
+     *  this one's chats out by it, isn't drawn again by every change here. */
+    var core by mutableStateOf<String?>(null); private set
     /** The socket is open and has said hello — or was, less than
      *  [DROP_GRACE_MS] ago and is redialling. The Mac's own relay link drops
      *  now and then, the relay closes the phone's sockets with it, and the
@@ -298,8 +302,11 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
 
     internal fun devMigration(j: JsonValue) { migration = HerdrMigration.from(j) }
 
+    private fun noteCore() { snapshot.core?.let { if (it != core) core = it } }
+
     internal fun devShow(snap: HerdrSnapshot, live: Boolean = true) {
         snapshot = snap
+        noteCore()
         available = true
         connected = live
         this.live = live
@@ -560,6 +567,7 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
         // A cold start shows what was there last time while the link comes up.
         AgentCache.current = cache
         cache?.snapshot()?.let { snapshot = HerdrSnapshot.from(it) }
+        noteCore()
         readDone = cache?.readDone() ?: emptySet()
         handled = cache?.handled() ?: emptySet()
     }
@@ -813,6 +821,7 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
                 cache?.prune(snap.panes.map { it.id }.toSet())
             }
             snapshot = snap
+            noteCore()
             cache?.save(raw)
         }
         live = true

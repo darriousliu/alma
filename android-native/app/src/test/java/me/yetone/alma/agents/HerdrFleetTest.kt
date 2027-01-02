@@ -220,4 +220,71 @@ class HerdrFleetTest {
         // One computer listed alone keeps every terminal.
         assertEquals(1, AgentFleet(listOf(AgentFleet.Member("mac", "Mac mini", here, null))).snapshot.panes.size)
     }
+
+    // One computer picked in the list's filter
+
+    @Test fun oneComputerPickedListsItsOwnChats() {
+        val many = meshFleet()
+        assertEquals(listOf("A", "B"), many.members.map { it.model.core })
+        for (scope in listOf(null, "mac-id")) {
+            val one = listOf(AgentFleet.Member("mac", "Mac mini", many.members[0].model, scope))
+            assertEquals("nothing else is paired", 3, AgentFleet(one).snapshot.panes.size)
+            val fleet = AgentFleet(one, elsewhere = setOf("B"))
+            val snap = fleet.snapshot
+            val id = { s: String -> HerdrScope.scoped(s, scope) }
+            assertEquals(listOf(id("hc:t3")), snap.panes.map { it.id })
+            assertEquals(listOf(id("hc:ta3")), snap.tabs.map { it.id })
+            assertEquals("the Studio's workspace goes with its last chat", listOf(id("hc:alma")), snap.workspaces.map { it.id })
+            assertEquals(1, snap.workspaces[0].tabCount)
+            assertTrue("the Studio's question waits on the Studio", fleet.needsYou.isEmpty())
+            assertTrue(fleet.doneUnread.isEmpty())
+        }
+        // The Studio picked: its own two.
+        val studio = AgentFleet(listOf(AgentFleet.Member("studio-id", "Studio", many.members[1].model, "studio-id")), elsewhere = setOf("A"))
+        assertEquals(2, studio.snapshot.panes.size)
+        assertEquals(listOf(HerdrScope.scoped("hc:t9", "studio-id")), studio.needsYou.map { it.id })
+    }
+
+    @Test fun theOtherComputerAwayIsStillLeftOut() {
+        val studio = meshFleet(studioLive = false).members[1].model
+        assertEquals("as its last list said", "B", studio.core)
+        // Its herdr stopped: the list is empty, the core is remembered.
+        studio.devShow(HerdrSnapshot.empty)
+        assertEquals("B", studio.core)
+    }
+
+    @Test fun oneComputerPickedKeepsWhatIsOnlyThere() {
+        fun p(id: String, tab: String, terminal: String, core: String, parent: String? = null) =
+            pane(id, "hc:w", tab, terminal, core, "claude", "working", *(if (parent == null) emptyArray() else arrayOf("parent_pane_id" to parent)))
+        val snap = HerdrSnapshot.from(JsonValue.of(
+            "workspaces" to listOf(
+                JsonValue.of("workspace_id" to "hc:w", "label" to "alma", "tab_count" to 7),
+                JsonValue.of("workspace_id" to "hc:empty", "label" to "notes", "machine" to "box", "tab_count" to 0),
+                JsonValue.of("workspace_id" to "hc:mine", "label" to "notes", "tab_count" to 0),
+            ),
+            "tabs" to listOf("own", "theirs", "mixed", "kid", "grandkid", "pc", "old").map {
+                JsonValue.of("tab_id" to it, "workspace_id" to "hc:w", "label" to "", "agent_status" to "working")
+            },
+            "panes" to listOf(
+                p("hc:t1", "own", "t1", "A"),
+                p("hc:box/t1", "theirs", "box/t1", "B"),
+                // Split: this computer's own beside the Studio's.
+                p("hc:t2", "mixed", "t2", "A"), p("hc:box/t2", "mixed", "box/t2", "B"),
+                // Started there by this computer's own chat, and one more by that.
+                p("hc:box/t3", "kid", "box/t3", "B", "hc:t1"),
+                p("hc:box/t4", "grandkid", "box/t4", "B", "hc:box/t3"),
+                // A computer that isn't paired, and an Alma that doesn't say.
+                p("hc:pc/t1", "pc", "pc/t1", "C"),
+                p("hc:box/t5", "old", "box/t5", ""),
+            ),
+        ))
+        val one = listOf(AgentFleet.Member("mac", "Mac mini", meshModel(snap, live = true), null))
+        val fleet = AgentFleet(one, elsewhere = setOf("B"))
+        assertEquals(listOf("own", "mixed", "kid", "grandkid", "pc", "old"), fleet.snapshot.tabs.map { it.id })
+        assertEquals("only the Studio's own chat went", 7, fleet.snapshot.panes.size)
+        assertEquals(setOf("hc:box/t1"), fleet.mirrored)
+        assertEquals("an empty one on the Studio goes too, this computer's stays", listOf("hc:w", "hc:mine"), fleet.snapshot.workspaces.map { it.id })
+        // No other computer's core known: as it came.
+        assertEquals(8, AgentFleet(one).snapshot.panes.size)
+    }
 }

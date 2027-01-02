@@ -592,11 +592,10 @@ data class AgentSwarmTeam(val lead: String, val panes: List<String>) {
             return rest.takeIf { it.isNotEmpty() && '/' !in it }
         }
 
-        /** Each worker's or child terminal's tab, to the tab whose row it is
-         *  listed under: its coordinator's or parent pane's tab, followed up to
-         *  the top ancestor. A member in its parent's own tab is that tab's
+        /** Each worker's or child terminal's tab, to its coordinator's or
+         *  parent pane's tab. A member in its parent's own tab is that tab's
          *  further agent. */
-        fun under(snapshot: HerdrSnapshot, teams: List<AgentSwarmTeam>): Map<String, String> {
+        fun parents(snapshot: HerdrSnapshot, teams: List<AgentSwarmTeam>): Map<String, String> {
             val direct = HashMap<String, String>()
             for (team in teams) {
                 val lead = snapshot.pane(team.lead) ?: continue
@@ -616,6 +615,13 @@ data class AgentSwarmTeam(val lead: String, val panes: List<String>) {
                 if (parent.tabID == tab.id || snapshot.tab(parent.tabID) == null) continue
                 direct[tab.id] = parent.tabID
             }
+            return direct
+        }
+
+        /** Each of those tabs, to the tab whose row it is listed under: its
+         *  [parents] followed up to the top one. */
+        fun under(snapshot: HerdrSnapshot, teams: List<AgentSwarmTeam>): Map<String, String> {
+            val direct = parents(snapshot, teams)
             val out = HashMap<String, String>()
             for ((tab, first) in direct) {
                 var home = first
