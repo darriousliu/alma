@@ -334,6 +334,11 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
     val tools = !personalChat
     val modelId = model.ownModel ?: app.selectedModel
     val effort = model.ownEffort ?: app.reasoningEffort ?: "medium"
+    val pickEffort: (String) -> Unit = { level ->
+        app.updateReasoningEffort(level)
+        val id = model.settingId
+        if (id != null) app.scope.launch { app.setThreadEffort(id, level) } else model.applyEffort(level)
+    }
     // Alma's own conversation too: its + menu says it beside the model (Discord: ian).
     // Watched, not read here: a streaming reply replaces the message list on
     // every flush, and the list (even its size through derivedStateOf) read
@@ -389,6 +394,10 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
     // The field is back once the pill's words are in it: focus it then.
     var refocus by remember { mutableStateOf(0) }
     LaunchedEffect(refocus) { if (refocus > 0) runCatching { focusRequester.requestFocus() } }
+    val openSkills = {
+        if (text.isEmpty()) text = "/"
+        refocus += 1
+    }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
@@ -1941,6 +1950,16 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
                             val usage = model.contextUsage?.takeIf { model.messages.isNotEmpty() }
                             val sub = listOfNotNull(current?.name, usage?.let { L10n.tr("Context") + " ${it.shown}%" }).joinToString(" · ").ifEmpty { null }
                             add(MenuItem("Change Model", "cpu", subtitle = sub) { showModelPicker = true })
+                            // The rest of what the tools row has in any other chat: without
+                            // it the same conversation could do less from Alma's face than
+                            // from the chat list (GitHub: #1815).
+                            if (currentModel?.reasoning == true) {
+                                add(MenuItem("Thinking effort", "brain", subtitle = effortLabel(effort), children = effortRows(modelLevels(currentModel), effort, pickEffort)))
+                            }
+                            ToolModes.of(app, model)?.let { mode ->
+                                add(MenuItem("Permission mode", mode.symbol, enabled = app.status.isOnline, subtitle = mode.label, children = ToolModes.rows(app, model, mode)))
+                            }
+                            add(MenuItem("Skills", "sparkles", action = openSkills))
                         }
                     },
                     // Above the button, so the field and what is typed stay in
@@ -1961,21 +1980,14 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
                     {
                         val chat = more()
                         listOf(
-                            MenuItem("Skills", "sparkles") {
-                                if (text.isEmpty()) text = "/"
-                                refocus += 1
-                            },
+                            MenuItem("Skills", "sparkles", action = openSkills),
                         ) + if (chat.isEmpty()) emptyList() else listOf(MenuItem.Divider) + chat
                     },
                     lead,
                 )
                 ComposerPermissionButton(app, model, lead)
                 if (currentModel?.reasoning == true) {
-                    ComposerEffortButton(modelLevels(currentModel), effort, { level ->
-                        app.updateReasoningEffort(level)
-                        val id = model.settingId
-                        if (id != null) app.scope.launch { app.setThreadEffort(id, level) } else model.applyEffort(level)
-                    }, Modifier.layoutId(ComposerBarLayout.YIELDS))
+                    ComposerEffortButton(modelLevels(currentModel), effort, pickEffort, Modifier.layoutId(ComposerBarLayout.YIELDS))
                 }
                 // Under the name only what tells it from another of that name.
                 val named = remember(currentModel, app.models) {

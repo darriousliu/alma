@@ -110,14 +110,18 @@ fun ComposerEffortButton(
         IosMenu(
             menu.open, menu::dismiss,
             listOfNotNull(onDefault?.let { MenuItem(L10n.tr("Default"), checked = selection == null) { Haptics.selection(); it() } }) +
-                levels.reversed().map { level ->
-                    MenuItem(effortLabel(level), checked = level == selection) { Haptics.selection(); onSelect(level) }
-                },
+                effortRows(levels, selection, onSelect),
             offset = aboveTools, alignment = Alignment.BottomStart, width = 200.dp, focusable = false,
         )
         BackHandler(enabled = menu.open) { menu.dismiss() }
     }
 }
+
+/** The levels as a menu's rows, the highest first. */
+internal fun effortRows(levels: List<String>, selection: String?, onSelect: (String) -> Unit): List<MenuItem> =
+    levels.reversed().map { level ->
+        MenuItem(effortLabel(level), checked = level == selection) { Haptics.selection(); onSelect(level) }
+    }
 
 /** The full face where it fits, else the glyph alone (iOS ViewThatFits). */
 @Composable
