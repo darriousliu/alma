@@ -170,18 +170,23 @@ data class LeadTargets(
     val projectId: String?,
     val defaultAgent: String,
     val computer: String? = null,
+    /** The conversations this one is linked to by a handoff, the newest
+     *  first: each can go on itself. Older computers say none. */
+    val back: List<LeadLinkRef> = emptyList(),
 )
 
 data class LeadHandoffResult(val target: LeadLinkRef, val child: LeadChild?)
 
-/** Where a handoff goes: POST /api/lead/handoff's `to`. */
+/** Where a handoff goes: POST /api/lead/handoff's `to`. With [ref], a linked
+ *  conversation ([LeadTargets.back]) goes on and nothing else is said. */
 data class LeadHandoffTo(
-    val agent: String,
+    val agent: String = "",
     val computer: String? = null,
     val cwd: String? = null,
     val workspace: String? = null,
     val projectId: String? = null,
     val model: String? = null,
+    val ref: String? = null,
 )
 
 object LeadJson {
@@ -319,10 +324,11 @@ object LeadJson {
         projectId = j?.get("projectId").str(),
         defaultAgent = j?.get("defaultAgent").str() ?: "alma",
         computer = j?.get("computer").str(),
+        back = j?.get("back")?.array.orEmpty().mapNotNull(::linkRef),
     )
 
     fun handoffBody(from: String, to: LeadHandoffTo, note: String?): JsonValue {
-        val target = buildList<Pair<String, Any?>> {
+        val target = if (to.ref != null) listOf<Pair<String, Any?>>("ref" to to.ref) else buildList<Pair<String, Any?>> {
             add("agent" to to.agent)
             to.computer?.let { add("computer" to it) }
             to.cwd?.takeIf { it.isNotBlank() }?.let { add("cwd" to it.trim()) }

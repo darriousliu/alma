@@ -365,6 +365,8 @@ object LeadL {
     val handOff get() = p("Hand off…", "交接…", "引き継ぐ…", "넘기기…")
     val handOffAction get() = p("Hand off", "交接", "引き継ぐ", "넘기기")
     val cancel get() = p("Cancel", "取消", "キャンセル", "취소")
+    val to get() = p("To", "交给", "引き継ぎ先", "넘길 곳")
+    val newChat get() = p("New chat", "新对话", "新しいチャット", "새 채팅")
     val agentHeader get() = p("Agent", "Agent", "エージェント", "에이전트")
     val computerHeader get() = p("Computer", "电脑", "コンピューター", "컴퓨터")
     val thisComputer get() = p("This computer", "这台电脑", "このコンピューター", "이 컴퓨터")

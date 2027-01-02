@@ -1774,6 +1774,7 @@
 "lead.handoff.menu" = "다른 에이전트로 넘기기…";
 "lead.handoff.go" = "이 에이전트로 넘기기";
 "lead.handoff.unavailable" = "여기에서는 다른 에이전트로 넘길 수 없어요";
+"lead.handoff.to" = "넘길 곳";
 "lead.handoff.agent" = "에이전트";
 "lead.handoff.computer" = "컴퓨터";
 "lead.handoff.note" = "다음 에이전트에게 남길 메모";
