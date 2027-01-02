@@ -34,6 +34,12 @@ class FeaturesTest {
         assertEquals(emptyList<String>(), Feature.setting(Feature.Ship, true, s.hiddenFeatures))
     }
 
+    /** The computer's list hides Remote Desktop here too (GitHub: #1565). */
+    @Test fun remoteDesktopHides() {
+        assertFalse(settings("""["remoteDesktop"]""").shows(Feature.RemoteDesktop))
+        assertTrue(settings("""["computers"]""").shows(Feature.RemoteDesktop))
+    }
+
     @Test fun settingKeepsTheOtherIds() {
         val hidden = Feature.setting(Feature.Terminal, false, listOf("gallery", "fromTheFuture"))
         assertEquals(listOf("gallery", "fromTheFuture", "terminal"), hidden)

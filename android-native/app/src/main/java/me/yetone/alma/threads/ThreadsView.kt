@@ -209,7 +209,7 @@ fun ThreadsView(app: AppModel) {
     val inboxShown = app.inboxShown
     var inboxWarmed by remember { mutableStateOf(phoneSide == SidebarSide.Inbox) }
     /** The tabs over the phone's lists; the lists stand in their order. */
-    val sidesNow = switchSides(phoneSide, herdr = herdrShown, alma = !herdrOnly, desktop = app.hasScreen(), inbox = inboxShown)
+    val sidesNow = switchSides(phoneSide, herdr = herdrShown, alma = !herdrOnly, desktop = app.offersScreen(), inbox = inboxShown)
     val sideSlide = remember { Animatable(paneSlot(sidesNow, phoneSide) ?: 0f) }
     LaunchedEffect(pairingId, path.ids, phoneSide) {
         if (DevFlags.isDevLaunch) return@LaunchedEffect
@@ -1034,7 +1034,7 @@ fun ThreadsView(app: AppModel) {
                                 Modifier.weight(1f),
                                 herdr = herdrShown,
                                 alma = !herdrOnly,
-                                desktop = app.hasScreen(),
+                                desktop = app.offersScreen(),
                                 inbox = inboxShown,
                                 inboxMark = { InboxTabMark(app) },
                                 onDragProgress = { p ->
@@ -1299,7 +1299,7 @@ fun ThreadsView(app: AppModel) {
                             // iOS: a 110pt capsule, the gear's centre 24.5pt in and the screen's 26.3pt from the end.
                             NavButtonGroup(spacing = if (tight) 0.dp else 8.4.dp) {
                                 NavGroupIcon("gearshape", contentDescription = "Settings", badge = updateDot, width = if (tight) 40.dp else 49.dp) { app.settingsOpen = true }
-                                if (app.hasScreen()) ToolbarButton(width = if (tight) 40.dp else 52.6.dp, enabled = app.status.isOnline, contentDescription = "Control Computer", onClick = {
+                                if (app.offersScreen()) ToolbarButton(width = if (tight) 40.dp else 52.6.dp, enabled = app.status.isOnline, contentDescription = "Control Computer", onClick = {
                                     Haptics.selection()
                                     desktop = ScreenLiveModel(app)
                                 }) { tint ->

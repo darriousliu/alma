@@ -1017,6 +1017,11 @@ class AppModel private constructor(
     fun hasScreen(on: String? = null): Boolean =
         !((if (on == null) pairing else pairings.firstOrNull { it.id == on })?.noDisplay ?: false)
 
+    /** Whether the lists offer that screen: a tab, or the button in their bar.
+     *  Hidden in Features to Show (GitHub: #1565), Control Computer in the
+     *  menus still opens it. */
+    fun offersScreen(on: String? = null): Boolean = hasScreen(on) && settings.shows(me.yetone.alma.settings.Feature.RemoteDesktop)
+
     /** The API client of the computer a page belongs to (null for the active computer). */
     fun api(on: String?): AlmaApi? {
         if (on == null) return api

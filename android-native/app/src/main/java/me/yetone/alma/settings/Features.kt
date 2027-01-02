@@ -24,6 +24,7 @@ import me.yetone.alma.support.L10n
 /** A feature the phone can leave out, by its id on the desktop. */
 enum class Feature(val id: String, private val title: String) {
     Inbox("inbox", "Inbox"),
+    RemoteDesktop("remoteDesktop", "Remote Desktop"),
     Bots("bots", "Bots & Rooms"),
     Boards("boards", "Boards"),
     Legion("legion", ""),
@@ -45,7 +46,7 @@ enum class Feature(val id: String, private val title: String) {
 
     companion object {
         val groups = listOf(
-            "Lists" to listOf(Inbox, Bots, Boards, Legion, Quota),
+            "Lists" to listOf(Inbox, RemoteDesktop, Bots, Boards, Legion, Quota),
             "Chat" to listOf(Goals, PermissionMode, ScheduledSend, PromptOptimize, SideChat, Ship),
             "Tools" to listOf(Git, Terminal, Browser, Outputs, Simulator),
         )
