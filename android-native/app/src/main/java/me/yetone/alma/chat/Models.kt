@@ -53,6 +53,9 @@ data class ChatThread(
         raw["metadata"]?.get("sideChat")?.obj != null ||
         (raw["metadata"]?.get("isCron")?.truthy == true && raw["metadata"]?.get("cronFollowUp")?.truthy != true)
 
+    /** The room a hidden thread is thought in for (`metadata.botLane`). */
+    val laneRoom: String? get() = raw["metadata"]?.get("botLane")?.get("roomThreadId")?.string?.takeIf { it.isNotEmpty() && it != id }
+
     /** The bot this is (or was) the 1:1 chat of (`metadata.botDm`). */
     val botDmId: String? = raw["metadata"]?.get("botDm")?.get("botId")?.string
 

@@ -276,7 +276,17 @@ class AppModel private constructor(
             field = v
             // A side chat may be on another computer ([aside]).
             if (v != null && v.pairingId == pairing?.id) { newReplies.markSeen(v.threadId); failedReplies = failedReplies - v.threadId }
+            leaveLane()
         }
+
+    /** A link a bot hands out may be to the hidden thread it thinks in,
+     *  which reads like its room, but what is typed there never reaches the
+     *  room (GitHub: alma-releases#1060). The room opens instead, once the
+     *  thread says what it is. */
+    fun leaveLane() {
+        open(visibleThread?.thread?.laneRoom ?: return)
+    }
+
     /** Chats whose last reply failed while they were not on screen; a bot's
      *  avatar shows it until the chat is read or its next turn starts. */
     var failedReplies by mutableStateOf<Set<String>>(emptySet()); private set

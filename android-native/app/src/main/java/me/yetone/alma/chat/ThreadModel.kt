@@ -1102,6 +1102,7 @@ class ThreadModel private constructor(
             val flipped = sideFlippedAt
             val now = side
             thread = if (now != null && flipped != null && requestedAt.isBefore(flipped)) t.withMetadata("side", now.record.json) else t
+            if (app.visibleThread === this) app.leaveLane()
             val serverGenerating = t.isGenerating || threadId in app.generatingIds
             val genChanged = generatingChangedAt
             if (genChanged == null || !genChanged.isAfter(requestedAt)) {

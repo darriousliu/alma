@@ -33,6 +33,14 @@ class HiddenThreadTest {
         )) assertEquals(metadata, hidden, thread("t", metadata).isHidden)
     }
 
+    /** Opened by a link, a lane gives way to this room (GitHub:
+     *  alma-releases#1060). */
+    @Test fun aLaneKnowsItsRoom() {
+        assertEquals("r1", thread("lane", lane).laneRoom)
+        for (metadata in listOf("{}", "null", """{"teamChannel":true}""", """{"botLane":{"botId":"alma"}}""", """{"botLane":{"roomThreadId":""}}""", """{"botLane":{"roomThreadId":"lane"}}"""))
+            assertEquals(metadata, null, thread("lane", metadata).laneRoom)
+    }
+
     /** thread_created and thread_updated both end in [withThread]. */
     @Test fun anEventNeverListsALane() {
         val list = listOf(thread("chat"))
