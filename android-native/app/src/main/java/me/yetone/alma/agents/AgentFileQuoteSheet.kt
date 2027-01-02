@@ -45,6 +45,7 @@ import me.yetone.alma.design.Sys
 import me.yetone.alma.design.T
 import me.yetone.alma.design.Theme
 import me.yetone.alma.design.pressable
+import me.yetone.alma.support.L10n
 import me.yetone.alma.support.Haptics
 
 private const val FILE_QUOTE_ID = 0x51A1
@@ -119,12 +120,12 @@ private fun FileSelectableText(text: String, modifier: Modifier, onSelection: (I
                 }
             }
             view.apply {
-                // Quote and Add as Reference first over a selection, then
-                // the system's own (Copy, Translate…).
+                // Over a selection: the system's Copy, then Quote and Add as
+                // Reference, then the rest of the system's own.
                 customSelectionActionModeCallback = object : android.view.ActionMode.Callback {
                     override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean {
-                        menu.add(android.view.Menu.NONE, FILE_QUOTE_ID, 0, "Quote")
-                        menu.add(android.view.Menu.NONE, FILE_REFERENCE_ID, 1, "Add as Reference")
+                        menu.add(android.view.Menu.NONE, FILE_QUOTE_ID, me.yetone.alma.chat.AFTER_COPY, L10n.tr("Quote"))
+                        menu.add(android.view.Menu.NONE, FILE_REFERENCE_ID, me.yetone.alma.chat.AFTER_COPY, L10n.tr("Add as Reference"))
                         return true
                     }
                     override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu) = false

@@ -2145,8 +2145,13 @@ internal object PreviewHead {
 private const val QUOTE_ACTION_ID = 0x51A0
 private const val ASK_SIDE_ACTION_ID = 0x51A1
 
-/** The message as plain selectable text: drag the handles to copy any part,
- *  or quote it: [onQuote] replies to the message with just that passage
+/** Where our own actions stand in the menu over a selection: right after
+ *  the system's Copy (5) and before its Share and Select All (7, 8). In
+ *  front of it they pushed Copy behind the menu's "⋮". */
+internal const val AFTER_COPY = 6
+
+/** The message as plain selectable text: drag the handles, then Copy the
+ *  passage under the text, or quote it: [onQuote] replies to the message with just that passage
  *  (null where the message can't be replied to: still streaming, not saved).
  *  [onQuoteSelection] is the same with where the passage was picked, so a
  *  passage that shows more than once is quoted from that place.
@@ -2177,14 +2182,22 @@ fun SelectTextSheet(
             trailing = { NavTextButton("Done") { onDismiss() } },
         )
         SelectableText(text, Modifier.fillMaxWidth().weight(1f), onSelection = { selection = it }, onQuote = quote, onAskSide = askSide)
-        if (quote != null || askSide != null) {
-            val enabled = selection.text.isNotEmpty()
+        val enabled = selection.text.isNotEmpty()
+        if (enabled || quote != null || askSide != null) {
             // One under the other where the two don't fit on a line.
             FlowRow(
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Theme.Spacing.gutter, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // First, as the most common thing to do with a passage.
+                if (enabled) {
+                    SelectionPill("doc.on.doc", "Copy", true, Modifier.testTag("copySelection")) {
+                        copyToClipboard(context, selection.exact(SelectableTextStyle.plain(text)))
+                        Haptics.impact(Haptics.Impact.Light)
+                        onDismiss()
+                    }
+                }
                 if (quote != null) SelectionPill("text.quote", if (enabled) "Quote Selection" else "Select a passage to quote", enabled) { quote(selection) }
                 // Until something is selected there is one hint, not two.
                 if (askSide != null && (enabled || quote == null)) {
@@ -2216,7 +2229,12 @@ private fun SelectionPill(icon: String, title: String, enabled: Boolean, modifie
 /** What the reader selected to quote, and where (UTF-16, in the sheet's
  *  text, [SelectableTextStyle.plain]): [start] until [end], or -1 with no
  *  selection. */
-data class QuotedSelection(val text: String = "", val start: Int = -1, val end: Int = -1)
+data class QuotedSelection(val text: String = "", val start: Int = -1, val end: Int = -1) {
+    /** The passage letter for letter, out of the text [shown]: [text] is
+     *  trimmed for a quote, and a copied line of code keeps its indent. */
+    fun exact(shown: String): String =
+        if (start in 0..end && end <= shown.length) shown.substring(start, end) else text
+}
 
 @Composable
 private fun SelectableText(text: String, modifier: Modifier, onSelection: (QuotedSelection) -> Unit = {}, onQuote: ((QuotedSelection) -> Unit)? = null, onAskSide: ((QuotedSelection) -> Unit)? = null) {
@@ -2244,11 +2262,11 @@ private fun SelectableText(text: String, modifier: Modifier, onSelection: (Quote
                     currentSelection(selected())
                 }
             }.apply {
-                // "Quote" first in the menu over a selection, next to Copy.
+                // "Quote" in the menu over a selection, next to Copy.
                 customSelectionActionModeCallback = object : android.view.ActionMode.Callback {
                     override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean {
-                        if (currentQuote != null) menu.add(android.view.Menu.NONE, QUOTE_ACTION_ID, 0, "Quote")
-                        if (currentAskSide != null) menu.add(android.view.Menu.NONE, ASK_SIDE_ACTION_ID, 1, L10n.tr("Ask in Side Chat"))
+                        if (currentQuote != null) menu.add(android.view.Menu.NONE, QUOTE_ACTION_ID, AFTER_COPY, L10n.tr("Quote"))
+                        if (currentAskSide != null) menu.add(android.view.Menu.NONE, ASK_SIDE_ACTION_ID, AFTER_COPY, L10n.tr("Ask in Side Chat"))
                         return true
                     }
                     override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu) = false
