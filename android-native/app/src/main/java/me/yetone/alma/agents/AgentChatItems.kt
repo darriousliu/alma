@@ -72,6 +72,7 @@ import kotlinx.coroutines.launch
 import me.yetone.alma.chat.VoiceOut
 import me.yetone.alma.chat.copyToClipboard
 import me.yetone.alma.chat.longPressMenu
+import me.yetone.alma.chat.quoteMenuItem
 import me.yetone.alma.markdown.CodeBlockView
 import me.yetone.alma.markdown.LinkedText
 import me.yetone.alma.markdown.LocalMarkdownSelectable
@@ -615,7 +616,7 @@ private fun AssistantText(text: String, id: String = "") {
                     })
                 }
                 if (text.isNotEmpty()) {
-                    add(MenuItem("Quote…", "text.quote") { selecting = true })
+                    add(quoteMenuItem { selecting = true })
                 }
             }
             if (SpeechText.hasContent(text)) {
@@ -733,7 +734,7 @@ private fun UserBubble(item: HerdrChatItem) {
                                     quote(reply)
                                 })
                             }
-                            add(MenuItem("Quote…", "text.quote") { selecting = true })
+                            add(quoteMenuItem { selecting = true })
                         }
                         if (resend != null || branch != null || rewind != null) {
                             if (isNotEmpty()) add(MenuItem.Divider)

@@ -79,6 +79,7 @@ class AlmaActivity : ComponentActivity() {
     // Any use of the phone has the small marks at full pace again.
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         ambientTouched()
+        me.yetone.alma.chat.HeldPassage.touched(ev, window.decorView)
         return super.dispatchTouchEvent(ev)
     }
 

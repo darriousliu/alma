@@ -1924,7 +1924,7 @@ fun MessageMenu(text: String, onSelect: (() -> Unit)? = null): List<MenuItem> {
             Haptics.impact(Haptics.Impact.Light)
         })
         if (onSelect != null && text.isNotEmpty()) {
-            add(MenuItem("Select Text", "character.cursor.ibeam") { onSelect() })
+            add(MenuItem("Select Text", "character.cursor.ibeam") { HeldPassage.find(); onSelect() })
         }
         add(MenuItem("Share", "square.and.arrow.up") {
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
@@ -1944,7 +1944,7 @@ internal fun copyToClipboard(context: Context, text: String) {
 
 /** "Quote…": pick a passage of the message to reply with (the Select Text
  *  sheet, whose Quote action fills the composer's reply). */
-internal fun quoteMenuItem(open: () -> Unit) = MenuItem("Quote…", "text.quote") { open() }
+internal fun quoteMenuItem(open: () -> Unit) = MenuItem("Quote…", "text.quote") { HeldPassage.find(); open() }
 
 /** "Delete" at the bottom of a message's long-press menu, as on the Mac. */
 private fun deleteMenuItems(ask: () -> Unit) = listOf(MenuItem.Divider, MenuItem("Delete", "trash", destructive = true) { ask() })
@@ -2033,6 +2033,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.longPres
         }
         if (ended) return@awaitEachGesture
         Haptics.impact(Haptics.Impact.Medium)
+        HeldPassage.hold()
         onLongPress()
         // Swallow the rest of this finger's touch before the children see
         // it — this finger's only, and only while it is down. Swallowing
@@ -2087,6 +2088,7 @@ fun MessagePreview(text: String, user: Boolean) {
     var tall by remember { mutableStateOf(false) }
     Box(
         Modifier
+            .testTag(HeldPassage.LIFTED)
             // Outside `.layout`, so it sees the capped height: inside, it drew the
             // fade at the bottom of the full message, where the clip hid it.
             .drawWithContent {
@@ -2300,8 +2302,10 @@ private fun SelectableText(text: String, modifier: Modifier, onSelection: (Quote
             if (view.tag != text) {
                 view.tag = text
                 val styled = SelectableTextStyle.styled(text, view.context)
+                val first = view.text.isEmpty()
                 Linkify.addLinks(styled, Linkify.WEB_URLS)
                 view.setText(styled, TextView.BufferType.SPANNABLE)
+                if (first) HeldPassage.take(styled.toString())?.let { view.openAt(it.first, it.last + 1) }
             }
         },
         modifier = modifier,
