@@ -4438,7 +4438,7 @@ private fun AgentComposer(
                         val typed = text.trim()
                         text = if (typed.isEmpty()) words else "$typed $words"
                     },
-                    modifier = Modifier.fillMaxWidth().height(36.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     sendSymbol = "checkmark",
                     sendLabel = "Use these words",
                     plain = true,
@@ -4646,7 +4646,9 @@ private fun AgentComposer(
                                         } else {
                                             scope.launch {
                                                 val words = dictation.finish()
-                                                if (words.isNotEmpty()) {
+                                                if (words.isEmpty()) {
+                                                    dictation.sayNothingHeard()
+                                                } else {
                                                     Haptics.impact(Haptics.Impact.Light)
                                                     val typed = text.trim()
                                                     text = if (typed.isEmpty()) words else "$typed $words"
