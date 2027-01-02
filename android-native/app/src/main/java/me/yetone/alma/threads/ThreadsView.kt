@@ -32,13 +32,16 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +76,7 @@ import me.yetone.alma.artifacts.ScreenLiveModel
 import me.yetone.alma.artifacts.ScreenLiveView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import me.yetone.alma.app.recentChats
 import me.yetone.alma.chat.ChatThread
@@ -92,6 +96,7 @@ import me.yetone.alma.settings.Feature
 import me.yetone.alma.settings.shows
 import me.yetone.alma.support.Defaults
 import me.yetone.alma.support.Haptics
+import me.yetone.alma.support.L10n
 
 /** `key` is what Defaults keeps ("threads.layout"), the same words as iOS. */
 enum class ThreadsLayout(val label: String, val key: String) {
@@ -742,11 +747,14 @@ fun ThreadsView(app: AppModel) {
     val gtdLayout = layout == ThreadsLayout.Gtd
     val smartLayout = layout == ThreadsLayout.Smart
     val pickActions = remember(app) { PickActions(app) { picking = null } }
+    // Beside a page, a pick of the chat already open changes nothing on the
+    // path; the list drawn over that page still has to step aside for it.
+    var rowPicks by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val actions = remember(app, wide, gtdLayout, smartLayout, picking) {
         RowActions(
             app = app,
             // Beside the list a pick opens that page alone, like iOS's sidebar selection.
-            open = { if (wide) path.set(listOf(it.id)) else path.push(it.id) },
+            open = { if (wide) { path.set(listOf(it.id)); rowPicks++ } else path.push(it.id) },
             rename = { rename = RenameDraft.begin(it.id, it.title) },
             copyReference = ::copyReference,
             gtdLayout = gtdLayout,
@@ -766,7 +774,7 @@ fun ThreadsView(app: AppModel) {
     val hubScope = rememberCoroutineScope()
     val hubActions = remember(app, wide, personalId) {
         fun request(id: String) { app.requestedThreadId = id }
-        fun open(id: String) { if (wide) path.set(listOf(id)) else if (path.ids.lastOrNull() != id) path.push(id) }
+        fun open(id: String) { if (wide) { path.set(listOf(id)); rowPicks++ } else if (path.ids.lastOrNull() != id) path.push(id) }
         fun attempt(work: suspend () -> String) {
             hubScope.launch {
                 try { request(work()) }
@@ -1362,7 +1370,7 @@ fun ThreadsView(app: AppModel) {
     }
 
     InboxCardFollows(app, path)
-    if (wide) SplitHome(app, path, listColumn, page, putAway = listPutAway, onPutAway = ::putAwayList) else NavStack(path, root = if (personalHome) ({
+    if (wide) SplitHome(app, path, listColumn, page, picks = rowPicks, picking = picking != null, putAway = listPutAway, onPutAway = ::putAwayList) else NavStack(path, root = if (personalHome) ({
         // Leaving her chat lets go of its keyboard: left up, it covered the
         // list's foot, Settings with it (Discord: ian).
         val homeFocus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -1849,6 +1857,9 @@ private fun SplitHome(
     path: NavPath,
     list: @Composable () -> Unit,
     page: @Composable (String) -> Unit,
+    picks: Int,
+    /** Rows are being ticked off: Back ends that first. */
+    picking: Boolean,
     putAway: Boolean,
     onPutAway: (Boolean) -> Unit,
 ) {
@@ -1875,15 +1886,26 @@ private fun SplitHome(
         // With no page beside it there is nothing to look at instead, so the
         // list stays (and its toggle does not show).
         val hidden = splitListHidden(putAway, open != null)
-        val shown by animateDpAsState(if (hidden) 0.dp else listWidth, Motion.settle(), label = "sidebar-width")
+        val shownState = animateDpAsState(if (hidden) 0.dp else listWidth, Motion.settle(), label = "sidebar-width")
+        val shown by shownState
         val edge by animateDpAsState(if (hidden) 0.dp else 8.dp, Motion.settle(), label = "sidebar-margin")
-        Row(Modifier.fillMaxSize()) {
-            // The panel keeps its laid-out width inside; only its box narrows,
-            // so the list does not reflow while it slides away.
-            Box(Modifier.width(shown).fillMaxHeight().clipToBounds()) {
-                Panel(app, path, open, list, listWidth, onPutAway)
-            }
-            Spacer(Modifier.width(edge + (crease?.second ?: 0.dp)))
+        // Put away, a finger brings the list over the page for one pick
+        // (alma-releases#1194: on a foldable opened out, the button is a
+        // whole hand away). Only from the page itself: one pushed over it
+        // goes back by the same drag.
+        val scope = rememberCoroutineScope()
+        val peek = remember { SidebarPeek(scope) }
+        val travel = with(density) { listWidth.toPx() }
+        val atRoot = path.ids.size == keep
+        LaunchedEffect(open, picks) { peek.close() }
+        LaunchedEffect(hidden, shown == listWidth) { if (!hidden && shown == listWidth && peek.showing) peek.drop() }
+        val focus = LocalFocusManager.current
+        LaunchedEffect(peek.open) { if (peek.open) focus.clearFocus() }
+        androidx.activity.compose.BackHandler(
+            enabled = atRoot && !picking && backPutsListAway(maxWidth.value, hidden, open != null) && crease == null,
+        ) { onPutAway(true) }
+        Row(Modifier.fillMaxSize().peekDrag(peek, travel, opens = true, enabled = hidden && atRoot)) {
+            Spacer(Modifier.width(shown + edge + (crease?.second ?: 0.dp)))
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 if (open != null) {
                     // A new chat's page gives its place to the chat: both are
@@ -1914,6 +1936,34 @@ private fun SplitHome(
                 }
             }
         }
+        val peeking by remember { derivedStateOf { peek.showing } }
+        if (peeking && hidden) {
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer { alpha = peek.at.value }
+                    .background(Color.Black.copy(alpha = if (LocalDark.current) 0.45f else 0.2f))
+                    .peekDrag(peek, travel, opens = false)
+                    .pointerInput(peek) { detectTapGestures { peek.close() } }
+                    .semantics {
+                        contentDescription = L10n.tr("Hide Sidebar")
+                        onClick { peek.close(); true }
+                    },
+            )
+        }
+        // The panel keeps its width wherever it is, so the list never reflows
+        // on its way in or out. Off screen it isn't placed at all.
+        Box(
+            Modifier.layout { measurable, constraints ->
+                val panel = measurable.measure(constraints.copy(minWidth = 0))
+                layout(panel.width, panel.height) {
+                    val out = maxOf(shownState.value.toPx() / travel, peek.at.value)
+                    if (out > 0f) panel.placeWithLayer(0, 0) { translationX = -(1f - out) * (travel + 8.dp.toPx()) }
+                }
+            }.peekDrag(peek, travel, opens = false, enabled = hidden),
+        ) {
+            Panel(app, path, open, list, listWidth, picked = peek::close) { away -> if (hidden) peek.close() else onPutAway(away) }
+        }
+        if (peek.open && hidden) androidx.activity.compose.BackHandler { peek.close() }
     }
 }
 
@@ -1929,6 +1979,7 @@ private fun Panel(
     open: String?,
     list: @Composable () -> Unit,
     listWidth: Dp,
+    picked: () -> Unit,
     onPutAway: (Boolean) -> Unit,
 ) {
     val inAgents = path.ids.firstOrNull() == AgentRoute.HOME
@@ -1941,14 +1992,14 @@ private fun Panel(
             .background(Theme.Surface.grouped),
     ) {
         if (inAgents) {
-            val sidebar = remember(path) { SidebarPath(path, listOf(AgentRoute.HOME)) { path.set(emptyList()) } }
+            val sidebar = remember(path) { SidebarPath(path, listOf(AgentRoute.HOME), picked) { path.set(emptyList()) } }
             CompositionLocalProvider(
                 LocalNav provides sidebar,
                 // As the chats' list: with a page beside it, its bar puts it away.
                 LocalSplitSidebar provides if (open != null) SplitSidebar(false, list = true) { onPutAway(true) } else null,
             ) { AgentRoute.Page(app, AgentRoute.HOME) }
         } else if (path.ids.firstOrNull() == InboxRoute.HOME) {
-            val sidebar = remember(path) { SidebarPath(path, listOf(InboxRoute.HOME)) { path.set(emptyList()) } }
+            val sidebar = remember(path) { SidebarPath(path, listOf(InboxRoute.HOME), picked) { path.set(emptyList()) } }
             CompositionLocalProvider(
                 LocalNav provides sidebar, LocalInSidebar provides true,
                 LocalSplitSidebar provides if (open != null) SplitSidebar(false, list = true) { onPutAway(true) } else null,
