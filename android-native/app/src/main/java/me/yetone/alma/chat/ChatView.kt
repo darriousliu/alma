@@ -873,10 +873,11 @@ fun ChatView(
     // Never under a finger: a pin mid-drag fights the reader. Neither of
     // these recomposes ChatView as a reply streams.
     val stepPin = remember(model) { StepPin() }
-    PinOnTick({ model.streamTick }, listState, { follow && !memo.dragging }, ::pinIndex, stepPin)
+    val glide = remember(listState) { FollowGlide(listState) }
+    PinOnTick({ model.streamTick }, listState, glide, { follow && !memo.dragging }, ::pinIndex, stepPin)
     // The words are still being written out after the last of them arrived.
     // A pin gliding there is left to land and is aimed again, not cut off.
-    PinOnStep(listState, {
+    PinOnStep(glide, {
         val gliding = memo.pinJob?.isActive == true
         if (gliding) memo.pinAgain = true
         follow && !memo.dragging && !gliding
@@ -889,7 +890,7 @@ fun ChatView(
         SideEffect {
             if (seen[0] != foot) {
                 seen[0] = foot
-                if (follow && !memo.dragging && memo.pinJob?.isActive != true && !listState.isScrollInProgress) listState.requestScrollToItem(pinIndex())
+                if (follow && !memo.dragging && memo.pinJob?.isActive != true && !listState.isScrollInProgress) glide.pin(pinIndex())
             }
         }
     }
@@ -973,7 +974,7 @@ fun ChatView(
             old = height
             if (!grew || !follow || memo.dragging) return@collect
             if (first || memo.pinJob?.isActive == true) pin(animated = true)
-            else listState.requestScrollToItem(pinIndex())
+            else glide.pin(pinIndex())
         }
     }
 
@@ -1114,7 +1115,7 @@ fun ChatView(
     val holdEnd = rememberUpdatedState {
         val gliding = memo.pinJob?.isActive == true
         if (gliding) memo.pinAgain = true
-        if (follow && !memo.dragging && !gliding && !listState.isScrollInProgress) listState.requestScrollToItem(pinIndex())
+        if (follow && !memo.dragging && !gliding && !listState.isScrollInProgress) glide.pin(pinIndex())
     }
 
     // MARK: layout
@@ -1198,7 +1199,8 @@ fun ChatView(
                     // Keyed on nothing: keyed on the keyboard, the detector was
                     // torn down and rebuilt as it came up, under a finger already down.
                     .pointerInput(Unit) { detectTapGestures { if (imeNow) focusManager.clearFocus() } }
-                    .arrivesFromEnd(),
+                    .arrivesFromEnd()
+                    .followGlide(glide, still = LocalReduceMotion.current, covered = topPad),
                 state = listState,
                 contentPadding = remember(topPad, bottomPad) { me.yetone.alma.agents.InsetPadding(0.dp, topPad + 8.dp) { bottomPad() + 8.dp } },
                 verticalArrangement = Arrangement.spacedBy(ChatListMath.rowGap(imChat)),
@@ -2033,16 +2035,17 @@ internal class WorkspaceUriHandler(
  * a frame and then snapped back (Discord: tangcuyu), and every step had the
  * whole page drawn twice (postmortem 436). requestScrollToItem is applied by
  * the next measure, and here that is still to come. [pinned] hears of it.
+ * What the page moves by that it glides ([FollowGlide]).
  */
 @Composable
-internal fun PinOnStep(state: LazyListState, enabled: () -> Boolean, index: () -> Int, pinned: () -> Unit = {}) {
+internal fun PinOnStep(glide: FollowGlide, enabled: () -> Boolean, index: () -> Int, pinned: () -> Unit = {}) {
     val enabledNow by rememberUpdatedState(enabled)
     val indexNow by rememberUpdatedState(index)
     val pinnedNow by rememberUpdatedState(pinned)
-    DisposableEffect(state) {
+    DisposableEffect(glide) {
         val stop = TextPace.follow {
             if (enabledNow()) {
-                state.requestScrollToItem(indexNow())
+                glide.pin(indexNow())
                 pinnedNow()
             }
         }
@@ -2062,7 +2065,7 @@ internal class StepPin { var tick = -1 }
 
 /** Keeps [state] on [index] as [tick] moves: what arrives between frames. */
 @Composable
-internal fun PinOnTick(tick: () -> Int, state: LazyListState, enabled: () -> Boolean, index: () -> Int, step: StepPin? = null) {
+internal fun PinOnTick(tick: () -> Int, state: LazyListState, glide: FollowGlide, enabled: () -> Boolean, index: () -> Int, step: StepPin? = null) {
     val enabledNow by rememberUpdatedState(enabled)
     val indexNow by rememberUpdatedState(index)
     LaunchedEffect(state) {
@@ -2076,7 +2079,7 @@ internal fun PinOnTick(tick: () -> Int, state: LazyListState, enabled: () -> Boo
             // would only have the page drawn once more. Not at the end after
             // all when the step brought a row the list did not have yet.
             if (step?.tick == it && !state.canScrollForward) return@collect
-            if (enabledNow()) state.requestScrollToItem(indexNow())
+            if (enabledNow()) glide.pin(indexNow())
         }
     }
 }

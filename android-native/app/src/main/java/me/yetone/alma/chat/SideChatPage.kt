@@ -206,6 +206,10 @@ class SideChatDoor(private val scope: CoroutineScope) {
 
 val LocalSideChatDoor = staticCompositionLocalOf<SideChatDoor?> { null }
 
+/** How far past its top edge the list is laid out, to come up from
+ *  ([followGlide]): a table or a block of code is about this tall. */
+private val GLIDES_FROM = 120.dp
+
 /** The page's door, kept for its life: [make] as SideChatDoor's. */
 @Composable
 fun rememberSideChatDoor(make: (quote: ReplyTo?, question: String?) -> SideChatAsk?): SideChatDoor {
@@ -642,8 +646,9 @@ private fun SideChatReading(
     }
     // Never under a finger: a pin mid-drag fights the reader.
     val stepPin = remember(model) { StepPin() }
-    PinOnTick({ model.streamTick }, listState, { follow && !memo.dragging }, ::pinIndex, stepPin)
-    PinOnStep(listState, {
+    val glide = remember(listState) { FollowGlide(listState) }
+    PinOnTick({ model.streamTick }, listState, glide, { follow && !memo.dragging }, ::pinIndex, stepPin)
+    PinOnStep(glide, {
         val gliding = memo.pinJob?.isActive == true
         if (gliding) memo.pinAgain = true
         follow && !memo.dragging && !gliding
@@ -802,7 +807,7 @@ private fun SideChatReading(
     val holdEnd = rememberUpdatedState {
         val gliding = memo.pinJob?.isActive == true
         if (gliding) memo.pinAgain = true
-        if (follow && !memo.dragging && !gliding && !listState.isScrollInProgress) listState.requestScrollToItem(pinIndex())
+        if (follow && !memo.dragging && !gliding && !listState.isScrollInProgress) glide.pin(pinIndex())
     }
 
     // MARK: layout
@@ -851,9 +856,10 @@ private fun SideChatReading(
                             }
                         }
                     }
-                    .pointerInput(Unit) { detectTapGestures { if (imeNow) focusManager.clearFocus() } },
+                    .pointerInput(Unit) { detectTapGestures { if (imeNow) focusManager.clearFocus() } }
+                    .followGlide(glide, still = LocalReduceMotion.current, above = GLIDES_FROM),
                 state = listState,
-                contentPadding = remember(bottomPad) { InsetPadding(0.dp, 8.dp) { bottomPad() + 8.dp } },
+                contentPadding = remember(bottomPad) { InsetPadding(0.dp, GLIDES_FROM + 8.dp) { bottomPad() + 8.dp } },
                 verticalArrangement = Arrangement.spacedBy(Theme.Spacing.messageGap),
             ) {
                 val lastIdx = messages.lastIndex
