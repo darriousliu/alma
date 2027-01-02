@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -84,6 +85,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -97,6 +99,8 @@ import me.yetone.alma.chat.LocalLightbox
 import me.yetone.alma.design.BorderedButton
 import me.yetone.alma.design.AlertButton
 import me.yetone.alma.design.IosAlert
+import me.yetone.alma.design.IosMenu
+import me.yetone.alma.design.MenuItem
 import me.yetone.alma.design.ContentUnavailable
 import me.yetone.alma.design.UnavailableActionButton
 import me.yetone.alma.design.IosFont
@@ -152,6 +156,11 @@ fun FilePreviewView(
     var shareFile by remember(path) { mutableStateOf<File?>(null) }
     var openingInBrowser by remember(path) { mutableStateOf(false) }
     var browserError by remember(path) { mutableStateOf<String?>(null) }
+    var outMenu by remember(path) { mutableStateOf(false) }
+    /** The whole file is on its way for Save, Open or Share. */
+    var fetching by remember(path) { mutableStateOf(false) }
+    var saved by remember(path) { mutableStateOf(false) }
+    var outError by remember(path) { mutableStateOf<String?>(null) }
 
     val name = path.substringAfterLast('/')
     val isImage = FileKind.isImage(name)
@@ -225,6 +234,32 @@ fun FilePreviewView(
         }
     }
 
+    /** The file itself, whole: the copy at hand, or fetched now where the
+     *  preview holds only its start (GitHub: #1737). */
+    fun hand(onWhole: suspend (File) -> Unit) {
+        if (fetching) return
+        fetching = true
+        scope.launch {
+            try {
+                val file = imageFile ?: shareFile ?: run {
+                    val api = ws.api ?: throw ApiError(0, "No workspace.")
+                    val data = api.anyFileBytes(ws.workspaceId, path, ws.cacheVersion(path))
+                    withContext(Dispatchers.IO) { tempCopy(context, "share", name, data) }.also { shareFile = it }
+                }
+                onWhole(file)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                outError = me.yetone.alma.support.ErrorText.of(e, e.toString())
+            } finally {
+                fetching = false
+            }
+        }
+    }
+
+    outError?.let { msg ->
+        IosAlert("Couldn't get the files", msg, listOf(AlertButton("OK", AlertButton.Role.Cancel)), onDismiss = { outError = null })
+    }
     browserError?.let { msg ->
         IosAlert(
             "Couldn't open in the browser", msg,
@@ -238,12 +273,12 @@ fun FilePreviewView(
             val c = content
             val img = picture.shown
             val showsMarkdownToggle = (isMarkdown || isPage) && c != null
-            val showsShare = shareFile != null && (c?.tooLarge == false || document != null)
-            val showsCopy = c != null && !c.tooLarge
-            val showsImageShare = !showsCopy && img != null && imageFile != null
+            val showsOut = c != null || document != null || img != null && imageFile != null
+            // Of a file longer than the preview it would copy only the start.
+            val showsCopy = c != null && !c.tooLarge && !c.truncated
             val showsBrowser = onOpenInBrowser != null && isHTML && c != null
             val showsDesktop = isHTML && c != null && !showSource
-            if (showsDesktop || showsBrowser || showsMarkdownToggle || showsShare || showsCopy || showsImageShare) {
+            if (showsDesktop || showsBrowser || showsMarkdownToggle || showsOut || showsCopy) {
                 NavButtonGroup {
                     if (showsDesktop) {
                         NavGroupIcon(if (desktopSite) "iphone" else "desktopcomputer", contentDescription = if (desktopSite) "Mobile Layout" else "Desktop Layout") {
@@ -278,9 +313,36 @@ fun FilePreviewView(
                             showSource = !showSource
                         }
                     }
-                    if (showsShare) {
-                        NavGroupIcon("square.and.arrow.up", contentDescription = "Share file") {
-                            shareFile?.let { share(context, it) }
+                    if (showsOut) {
+                        Box(Modifier.testTag("fileOut")) {
+                            Crossfade(if (saved) 2 else if (fetching) 1 else 0, label = "out") { at ->
+                                if (at == 1) {
+                                    Box(Modifier.size(52.dp, 44.dp), contentAlignment = Alignment.Center) { Spinner() }
+                                } else {
+                                    NavGroupIcon(if (at == 2) "checkmark" else "square.and.arrow.up", contentDescription = "Share file") {
+                                        Haptics.selection()
+                                        outMenu = true
+                                    }
+                                }
+                            }
+                            IosMenu(
+                                outMenu, { outMenu = false },
+                                buildList {
+                                    if (!outMenu) return@buildList
+                                    if (FileOut.canSave) {
+                                        add(MenuItem("Save to Downloads", "square.and.arrow.down") {
+                                            hand { file ->
+                                                withContext(Dispatchers.IO) { FileOut.save(context, file) }
+                                                Haptics.notify(Haptics.Notify.Success)
+                                                scope.launch { saved = true; delay(1600); saved = false }
+                                            }
+                                        })
+                                    }
+                                    add(MenuItem("Open in Another App", "arrow.up.forward.square") { hand { FileOut.open(context, it, text = c != null) } })
+                                    add(MenuItem("Share", "square.and.arrow.up") { hand { share(context, it) } })
+                                },
+                                alignment = Alignment.TopEnd,
+                            )
                         }
                     }
                     if (showsCopy && c != null) {
@@ -291,10 +353,6 @@ fun FilePreviewView(
                                 copied = true
                                 scope.launch { delay(1200); copied = false }
                             }
-                        }
-                    } else if (showsImageShare) {
-                        NavGroupIcon("square.and.arrow.up", contentDescription = "Share") {
-                            imageFile?.let { share(context, it) }
                         }
                     }
                 }
@@ -393,7 +451,7 @@ private fun tempCopy(context: Context, folder: String, name: String, data: ByteA
     return file
 }
 
-private fun fileUri(context: Context, file: File): Uri =
+internal fun fileUri(context: Context, file: File): Uri =
     FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 
 private fun mimeType(name: String): String =

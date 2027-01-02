@@ -243,3 +243,5 @@
 "Failed to load share config (%lld)" = "공유 설정을 불러오지 못했어요 (%lld)";
 "Failed to save share config (%lld)" = "공유 설정을 저장하지 못했어요 (%lld)";
 "Couldn't load shared web pages" = "공유된 웹 페이지를 불러오지 못했어요";
+"Save to Downloads" = "다운로드에 저장";
+"Open in Another App" = "다른 앱에서 열기";

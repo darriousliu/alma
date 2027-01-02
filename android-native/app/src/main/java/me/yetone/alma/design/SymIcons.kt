@@ -135,6 +135,8 @@ internal object SymIcons {
     val RotateCw: ImageVector by lazy { icon("rotate-cw") { s("M21 12A9 9 0 1 1 12 3C14.52 3 16.93 4 18.74 5.74L21 8M21 3L21 8L16 8") } }
     val Trash: ImageVector by lazy { icon("trash") { s("M10 11L10 17M14 11L14 17M19 6L19 20A2 2 0 0 1 17 22L7 22A2 2 0 0 1 5 20L5 6M3 6L21 6M8 6L8 4A2 2 0 0 1 10 2L14 2A2 2 0 0 1 16 4L16 6") } }
     val Share: ImageVector by lazy { icon("share") { s("M12 2L12 15M16 6L12 2L8 6M4 12L4 20A2 2 0 0 0 6 22L18 22A2 2 0 0 0 20 20L20 12") } }
+    val Download: ImageVector by lazy { icon("download") { s("M12 15L12 3M7 10L12 15L17 10M21 15L21 19A2 2 0 0 1 19 21L5 21A2 2 0 0 1 3 19L3 15") } }
+    val ExternalLink: ImageVector by lazy { icon("external-link") { s("M15 3L21 3L21 9M10 14L21 3M18 13L18 19A2 2 0 0 1 16 21L5 21A2 2 0 0 1 3 19L3 8A2 2 0 0 1 5 6L11 6") } }
     /** SF `sparkle`: one solid four-point star, its sides drawn in. */
     val Sparkle: ImageVector by lazy { icon("sparkle") { f("M12 1.8Q13.3 10.7 22.2 12Q13.3 13.3 12 22.2Q10.7 13.3 1.8 12Q10.7 10.7 12 1.8Z") } }
     /** SF `square.stack`: a rounded square, two shorter edges stacked behind it. */

@@ -69,6 +69,8 @@ fun symbol(name: String): ImageVector = when (name) {
     "arrow.clockwise.circle" -> SymIcons.RotateCwCircle
     "trash" -> SymIcons.Trash
     "square.and.arrow.up" -> SymIcons.Share
+    "square.and.arrow.down" -> SymIcons.Download
+    "arrow.up.forward.square" -> SymIcons.ExternalLink
     "sparkle" -> SymIcons.Sparkle
     "sparkles" -> SymIcons.Sparkles
     "sparkles.rectangle.stack" -> SymIcons.SparklesRectangleStack
