@@ -248,3 +248,9 @@
 
 /* What an applicant is for (personal/BotApplicants.kt). */
 "{position} for {project}" = "{project} {position}";
+
+/* A routine's day of the month, whole: "1st" alone is too short a key. */
+"Monthly on the %lldst" = "매월 %lld일";
+"Monthly on the %lldnd" = "매월 %lld일";
+"Monthly on the %lldrd" = "매월 %lld일";
+"Monthly on the %lldth" = "매월 %lld일";

@@ -233,7 +233,7 @@ internal fun BotPage(app: AppModel, edits: BotEdits, bot: BotProfile, onBack: ()
         if (lookOpen) BotLookSection(now, bot.slug, edit::change)
 
         IosSection {
-            BotField("Name") { BotInput("Name", now.name, { v -> edit.change { it.copy(name = v) } }, onFocus = focus) }
+            BotField("Name") { BotInput("Name", now.name, { v -> edit.change { it.copy(name = v) } }, "Name", onFocus = focus) }
             BotField(botRoleLabel) {
                 BotInput(botRoleLabel, now.description, { v -> edit.change { it.copy(description = v) } }, "What it is good at", singleLine = false, onFocus = focus)
             }

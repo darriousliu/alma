@@ -155,7 +155,7 @@ internal fun CreateBotPage(
             }
             if (lookOpen) BotLookSection(draft, "new", ::change)
             IosSection {
-                BotField("Name") { BotInput("Name", draft.name, { v -> change { it.copy(name = v) } }) }
+                BotField("Name") { BotInput("Name", draft.name, { v -> change { it.copy(name = v) } }, "Name") }
                 BotField(botRoleLabel) {
                     BotInput(botRoleLabel, draft.description, { v -> change { it.copy(description = v) } }, "What it is good at", singleLine = false)
                 }

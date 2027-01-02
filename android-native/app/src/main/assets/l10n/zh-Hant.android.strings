@@ -612,3 +612,9 @@
 "Could not reach the server (connection refused)." = "無法連上伺服器（連線被拒絕）。";
 "The upstream provider is temporarily unavailable." = "模型服務商暫時無法使用。";
 "Hide details" = "收起詳情";
+
+/* A routine's day of the month, whole: "1st" alone is too short a key. */
+"Monthly on the %lldst" = "每月 %lld 日";
+"Monthly on the %lldnd" = "每月 %lld 日";
+"Monthly on the %lldrd" = "每月 %lld 日";
+"Monthly on the %lldth" = "每月 %lld 日";

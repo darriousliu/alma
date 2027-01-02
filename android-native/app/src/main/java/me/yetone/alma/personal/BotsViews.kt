@@ -872,13 +872,13 @@ fun BotsDirectorySheet(
     /** New Room alone, [withBot] in it already, with no directory under it. */
     newRoom: Boolean = false,
     withBot: String? = null,
-    /** The directory with New Bot open over it. */
+    /** New Bot alone: closed, it is back in the list it was asked from. */
     newBot: Boolean = false,
     onDismiss: () -> Unit,
 ) {
     val sheet = rememberSheetState()
     val scope = rememberCoroutineScope()
-    val path = rememberNavPath { if (newBot) listOf(BotsNavPage.NEW_BOT) else emptyList() }
+    val path = rememberNavPath()
     val edits = remember { BotEdits(app) }
 
     fun dismiss() {
@@ -894,7 +894,17 @@ fun BotsDirectorySheet(
                     path,
                     background = Theme.Surface.grouped,
                     root = {
-                        if (newRoom) CreateRoomPage(
+                        if (newBot) CreateBotPage(
+                            app = app,
+                            onBack = ::dismiss,
+                            onCreated = { bot ->
+                                app.openBotChat(bot) { tid ->
+                                    app.requestedPush = true
+                                    app.requestedThreadId = tid
+                                }
+                            },
+                            closes = true,
+                        ) else if (newRoom) CreateRoomPage(
                             app = app,
                             onBack = ::dismiss,
                             onCreated = { tid ->

@@ -213,7 +213,7 @@ internal fun BotApplicantSheet(
                             }
                         }
                         IosSection {
-                            BotField("Name") { BotInput("Name", draft.name, { draft = draft.copy(name = it) }) }
+                            BotField("Name") { BotInput("Name", draft.name, { draft = draft.copy(name = it) }, "Name") }
                             BotField(botRoleLabel) {
                                 BotInput(botRoleLabel, draft.description, { draft = draft.copy(description = it) }, "What it is good at", singleLine = false)
                             }

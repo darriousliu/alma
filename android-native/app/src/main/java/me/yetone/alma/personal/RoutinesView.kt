@@ -282,12 +282,17 @@ object RoutineLook {
     }
 }
 
-/** Cron and interval schedules, said the way a person would. */
+/**
+ * Cron and interval schedules, said the way a person would, in the UI's
+ * language: each part is translated before it goes into the next, as on
+ * iOS. A whole line handed to `T` only has its frame translated
+ * ("Fri 18:00 · Not run yet" → "Fri 18:00 · 尚未运行").
+ */
 object RoutineSchedule {
     private val weekdays = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 
     fun describe(r: Routine): String = when (r.kind) {
-        Routine.Kind.Every -> "Every " + interval(r.schedule)
+        Routine.Kind.Every -> L10n.tr(every(r.schedule))
         Routine.Kind.At -> {
             val d = me.yetone.alma.support.Iso.parse(r.schedule)
             if (d == null) r.schedule
@@ -299,8 +304,8 @@ object RoutineSchedule {
     /** "Daily 07:30 · 2 hr. ago", or "… · Paused". */
     fun line(r: Routine): String {
         val time = describe(r)
-        if (!r.enabled) return "$time · Paused"
-        val last = r.lastRunAt ?: return "$time · Not run yet"
+        if (!r.enabled) return L10n.tr("$time · Paused")
+        val last = r.lastRunAt ?: return L10n.tr("$time · Not run yet")
         return "$time · " + me.yetone.alma.threads.relative(last.toEpochMilli())
     }
 
@@ -314,15 +319,15 @@ object RoutineSchedule {
         return "%d%02d%02d".format(if (f[4] == "*" && f[2] == "*") 0 else 1, h, m)
     }
 
-    private fun interval(s: String): String {
-        if (s.isEmpty()) return s
+    private fun every(s: String): String {
+        if (s.isEmpty()) return "Every"
         val n = s.dropLast(1)
         return when (s.last()) {
-            'm' -> if (n == "1") "minute" else "$n min"
-            'h' -> if (n == "1") "hour" else "$n hours"
-            'd' -> if (n == "1") "day" else "$n days"
-            's' -> "$n s"
-            else -> s
+            'm' -> if (n == "1") "Every minute" else "Every $n min"
+            'h' -> if (n == "1") "Every hour" else "Every $n hours"
+            'd' -> if (n == "1") "Every day" else "Every $n days"
+            's' -> "Every $n s"
+            else -> "Every $s"
         }
     }
 
@@ -335,16 +340,18 @@ object RoutineSchedule {
         if (c.minutes.size == 1 && c.hours.size == 1) {
             time = hm(c.hours[0], c.minutes[0])
         } else if (c.minutes.size == 1 && c.hours.size == 24) {
-            time = if (c.minutes[0] == 0) "hourly" else "hourly at :%02d".format(c.minutes[0])
+            time = if (c.minutes[0] == 0) L10n.tr("hourly") else L10n.tr("hourly at :%02d").format(c.minutes[0])
         } else if (c.minutes.size == 1 && c.hours.size <= 4) {
             time = c.hours.joinToString(", ") { hm(it, c.minutes[0]) }
         } else if (minuteStep != null && hourStep != null && (minuteStep == 60 || hourStep == 1)) {
             // A steady beat: every N minutes (or N hours), maybe inside a window.
-            val every = if (minuteStep == 60) (if (hourStep == 1) "hourly" else "every $hourStep hours")
-            else if (minuteStep == 1) "every minute" else "every $minuteStep min"
+            val every = L10n.tr(
+                if (minuteStep == 60) (if (hourStep == 1) "hourly" else "every $hourStep hours")
+                else if (minuteStep == 1) "every minute" else "every $minuteStep min",
+            )
             // A window that is really the whole day is no window.
             time = if (c.hours.size == 24 || (minuteStep == 60 && c.hours.first() < hourStep && c.hours.last() >= 24 - hourStep)) every
-            else every + " from ${hm(c.hours.first(), c.minutes.first())} to ${hm(c.hours.last(), c.minutes.last())}"
+            else L10n.tr("$every from ${hm(c.hours.first(), c.minutes.first())} to ${hm(c.hours.last(), c.minutes.last())}")
         } else {
             return null
         }
@@ -352,16 +359,16 @@ object RoutineSchedule {
         val days: String? = when {
             c.domRestricted -> {
                 if (c.dowRestricted || c.days.size != 1) return null
-                "Monthly on the ${ordinal(c.days[0])}"
+                L10n.tr("Monthly on the ${ordinal(c.days[0])}")
             }
             !c.dowRestricted -> null
-            c.weekdays == listOf(1, 2, 3, 4, 5) -> "Weekdays"
-            c.weekdays == listOf(0, 6) -> "Weekends"
-            else -> c.weekdays.joinToString(", ") { weekdays[it] }
+            c.weekdays == listOf(1, 2, 3, 4, 5) -> L10n.tr("Weekdays")
+            c.weekdays == listOf(0, 6) -> L10n.tr("Weekends")
+            else -> c.weekdays.joinToString(", ") { L10n.tr(weekdays[it]) }
         }
         val single = c.minutes.size == 1 && c.hours.size <= 4
         // "Daily 07:30", "Every 10 min from 09:00 to 19:50"
-        if (days == null) return if (single) "Daily $time" else time.replaceFirstChar { it.uppercase() }
+        if (days == null) return if (single) L10n.tr("Daily $time") else time.replaceFirstChar { it.uppercase() }
         return days + (if (single) " " else ", ") + time
     }
 

@@ -70,6 +70,19 @@ class L10nTest {
         assertEquals("展开全部（29 行）", t.lookup("Show all 29 lines"))
     }
 
+    /** What RoutineSchedule puts a routine's time together from. */
+    @Test fun routineSchedules() {
+        val t = table()
+        assertEquals("每天 07:30", t.lookup("Daily 07:30"))
+        assertEquals("工作日", t.lookup("Weekdays"))
+        assertEquals("周末", t.lookup("Weekends"))
+        assertEquals("周五", t.lookup("Fri"))
+        assertEquals("每月 1 日", t.lookup("Monthly on the 1st"))
+        assertEquals("每月 22 日", t.lookup("Monthly on the 22nd"))
+        assertEquals("每 2 小时", t.lookup("Every 2 hours"))
+        assertEquals("周五 18:00 · 尚未运行", t.lookup("周五 18:00 · Not run yet"))
+    }
+
     @Test fun curlyApostrophesMatchStraightKeys() {
         val t = table()
         assertEquals(t.lookup("Couldn't open the link on the computer"), t.lookup("Couldn’t open the link on the computer"))
