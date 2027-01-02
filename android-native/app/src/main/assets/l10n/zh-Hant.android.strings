@@ -513,6 +513,7 @@
 "Manage" = "管理";
 "Manage Bots" = "管理機器人";
 "Arrange Accounts" = "排列帳號";
+"The folder %@ is gone" = "資料夾 %@ 已經不在了";
 "Arrange Bots" = "排列機器人";
 "Restore Default Order" = "恢復預設順序";
 "Couldn't save the order." = "沒能儲存順序。";

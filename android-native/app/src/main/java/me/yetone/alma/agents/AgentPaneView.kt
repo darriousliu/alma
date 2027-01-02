@@ -1136,6 +1136,8 @@ private fun AgentChatView(
      *  agent moves on. It comes back if the agent still asks, with the next
      *  question in line or this one when the answer didn't land. */
     var answered by remember { mutableStateOf<PendingPrompt?>(null) }
+    /** The missing folder whose line was closed (AgentFolderGone.kt). */
+    var folderGoneClosed by remember { mutableStateOf<String?>(null) }
     /** Why the last answer didn't reach the computer, for the banner coming back. */
     var notSent by remember { mutableStateOf<String?>(null) }
     val openSubagentById = remember(onOpenSubagent) { { id: String -> onOpenSubagent(id) } }
@@ -1727,6 +1729,23 @@ private fun AgentChatView(
                             Spacer(Modifier.weight(1f))
                         }
                     }
+                }
+            }
+            // The folder the chat is in was taken away (AgentFolderGone.kt).
+            val folderGone = pane.folderGone?.takeIf {
+                !showsRestart && !showsSnoozeRecovery && !showsBanner && !showsTray && pane.agentStatus != AgentStatus.Blocked &&
+                    FolderGone.shows(pane, folderGoneClosed)
+            }
+            AnimatedVisibility(folderGone != null, enter = floatUpEnter(), exit = floatUpExit()) {
+                var last by remember { mutableStateOf(folderGone) }
+                if (folderGone != null) last = folderGone
+                last?.let { path ->
+                    FolderGoneStrip(
+                        path,
+                        archive = if (agents.archivedCount != null && pane.agent in HerdrArchive.AGENTS) ({ agents.archiveChat(pane) }) else null,
+                        close = { folderGoneClosed = path },
+                        modifier = Modifier.padding(horizontal = Theme.Spacing.gutter),
+                    )
                 }
             }
             // The agent's last message, when the turn ended on it: what the

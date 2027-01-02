@@ -404,6 +404,8 @@ internal object DevHerdrFixture {
             )
             if (c.kind != null) pane += "blocked_kind" to c.kind
             if (c.asleep) pane += "sleeping" to true
+            // ALMA_DEV_HERDR_FOLDERGONE=1: the first chat's folder was taken away.
+            if (session == "here" && id == "3" && DevFlags.env("ALMA_DEV_HERDR_FOLDERGONE") != null) pane += "folder_gone" to "/Users/me/wt/alma-fix"
             if (session == "here" && id == "3" && DevFlags.env("ALMA_DEV_HERDR_SCHEDSEND") != null) {
                 val at = java.time.ZonedDateTime.now().withHour(15).withMinute(0).withSecond(0).withNano(0)
                     .let { if (it.toInstant().toEpochMilli() < now) it.plusDays(1) else it }.toInstant().toEpochMilli()

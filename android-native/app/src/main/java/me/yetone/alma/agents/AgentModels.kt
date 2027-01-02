@@ -306,6 +306,8 @@ data class HerdrPane(
     /** What a blocked agent waits for: "ask", an answer to its question,
      *  or "approve", leave to go on. An older Mac doesn't say. */
     val blockedKind: String? = null,
+    /** The chat's folder when it isn't there any more (folder_gone). */
+    val folderGone: String? = null,
     /** The agent that left this pane mid-turn (crashed, killed), and when. */
     val exitedAgent: String? = null,
     val exitedAt: Double? = null,
@@ -448,6 +450,7 @@ data class HerdrPane(
                 label = j["label"]?.string?.trim()?.takeIf { it.isNotEmpty() },
                 sessionID = j["agent_session"]?.get("value")?.string,
                 blockedKind = j["blocked_kind"]?.string,
+                folderGone = j["folder_gone"]?.string?.ifEmpty { null },
                 exitedAgent = j["agent_exited"]?.get("agent")?.string,
                 exitedAt = j["agent_exited"]?.get("at")?.double,
                 lastActive = j["last_active"]?.double?.let { java.time.Instant.ofEpochMilli(it.toLong()) },

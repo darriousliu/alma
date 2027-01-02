@@ -516,6 +516,7 @@
 "Restarted · %@" = "재시작됨 · %@";
 "Restore Computer Order" = "컴퓨터의 순서로 복원";
 "Arrange Accounts" = "계정 순서 변경";
+"The folder %@ is gone" = "%@ 폴더가 없어졌습니다";
 "Arrange Bots" = "봇 순서 변경";
 "Restore Default Order" = "기본 순서로 복원";
 "Result" = "결과";

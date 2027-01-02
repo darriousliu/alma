@@ -222,4 +222,21 @@ class HerdrNeedsYouTest {
         assertTrue(AgentSessionPick.supportsMidChatSwitch("dim"))
         assertFalse(AgentSessionPick.supportsMidChatSwitch("hermes"))
     }
+
+    /** GitHub: #1802: the chat's folder was taken away, and the chat says so
+     *  until the line is closed; another folder gone shows it again. */
+    @Test fun aChatWhoseFolderIsGone() {
+        val gone = snapshot(
+            JsonValue.of(
+                "pane_id" to "g1", "tab_id" to "t1", "workspace_id" to "w1", "agent" to "omp", "agent_status" to "idle",
+                "cwd" to "/Users/me/wt/alma-fix", "folder_gone" to "/Users/me/wt/alma-fix",
+            ),
+        ).pane("g1")!!
+        assertTrue(FolderGone.shows(gone, null))
+        assertFalse(FolderGone.shows(gone, "/Users/me/wt/alma-fix"))
+        assertTrue(FolderGone.shows(gone, "/Users/me/wt/other"))
+        assertEquals("alma-fix", FolderGone.name("/Users/me/wt/alma-fix/"))
+        assertEquals("alma-fix", FolderGone.name("D:\\wt\\alma-fix"))
+        assertFalse(FolderGone.shows(snapshot(asking).pane("a")!!, null))
+    }
 }
