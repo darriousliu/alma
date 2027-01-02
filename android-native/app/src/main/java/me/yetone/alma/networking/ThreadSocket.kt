@@ -47,6 +47,9 @@ class ThreadSocket(private val backend: Backend) {
     private var socket: BackendSocket? = null
     private var loop: Job? = null
     @Volatile private var backoff: Job? = null
+    /** A redial asked for while one was under way: if that one fails, the
+     *  next goes at once. */
+    @Volatile private var nudged = false
     private var stopped = false
     private val bus = Broadcaster<ThreadEvent>()
     @Volatile var isConnected = false
@@ -78,10 +81,13 @@ class ThreadSocket(private val backend: Backend) {
     }
 
     /** The tunnel is back or the user tapped retry: dial now instead of waiting out the backoff. */
-    fun redialNow() { backoff?.cancel() }
+    fun redialNow() {
+        nudged = socket == null
+        backoff?.cancel()
+    }
 
     /** Tear down the current socket so the loop dials again immediately. */
-    suspend fun kick() = withContext(actor) { backoff?.cancel(); socket?.close(); Unit }
+    suspend fun kick() = withContext(actor) { redialNow(); socket?.close(); Unit }
 
     private fun setConnected(v: Boolean) {
         if (isConnected == v) return
@@ -115,6 +121,7 @@ class ThreadSocket(private val backend: Backend) {
                 Log.socket.info("threads socket dialing")
                 val s = backend.socket("/ws/threads")
                 socket = s
+                nudged = false
                 session += 1
                 setConnected(true)
                 Log.socket.info("threads socket connected")
@@ -138,11 +145,13 @@ class ThreadSocket(private val backend: Backend) {
                 setConnected(false)
             }
             if (stopped) return
+            if (nudged) { nudged = false; wait = 0.0 }
             Log.socket.info("threads socket redial in ${wait}s")
             if (wait > 0) {
                 val j = scope.launch { delay((wait * 1000).toLong()) }
                 backoff = j
                 try { j.join() } finally { j.cancel(); backoff = null }
+                nudged = false
             }
             wait = if (wait == 0.0) 1.0 else minOf(wait * 2, 8.0)
         }

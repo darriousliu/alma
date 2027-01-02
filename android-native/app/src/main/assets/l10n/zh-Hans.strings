@@ -402,6 +402,15 @@
 "OK" = "好";
 "Off" = "关";
 "Offline" = "离线";
+"No internet on this phone" = "手机没有网络";
+" · Reconnects by itself" = " · 恢复后自动重连";
+"The computer is offline" = "电脑已离线";
+"%@ is offline" = "%@ 已离线";
+"Check that it's on and awake, connected to the internet, and running Alma." = "请检查电脑是否开机、没有睡眠、已联网，并且 Alma 正在运行。";
+"Last online %@" = "上次在线：%@";
+"Offline · last online %@" = "离线 · 上次在线：%@";
+"Loads once this phone is online again" = "手机恢复联网后自动加载";
+"Loads once the computer is back online" = "电脑上线后自动加载";
 "offline" = "离线";
 "Online" = "在线";
 "On" = "开";

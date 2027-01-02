@@ -1327,7 +1327,7 @@ fun ChatView(
                                 }
                             }
                         } else {
-                            LoadingHint(app.status)
+                            LoadingHint(app.status, app.trouble)
                         }
                     } else {
                         EmptyThreadHint()
@@ -1732,8 +1732,16 @@ fun ChatView(
  * that waits on a tunnel still being dialled must not look hung.
  */
 @Composable
-internal fun LoadingHint(status: ConnectionStatus) {
+internal fun LoadingHint(status: ConnectionStatus, trouble: me.yetone.alma.app.LinkTrouble? = null) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (trouble != null && status != ConnectionStatus.Online) {
+            // The note above says what is wrong.
+            T(
+                if (trouble == me.yetone.alma.app.LinkTrouble.PhoneOffline) "Loads once this phone is online again" else "Loads once the computer is back online",
+                IosFont.footnote, Sys.secondaryLabel,
+            )
+            return@Column
+        }
         Spinner()
         when (status) {
             is ConnectionStatus.Connecting -> T("Connecting to your computer…", IosFont.footnote, Sys.secondaryLabel)

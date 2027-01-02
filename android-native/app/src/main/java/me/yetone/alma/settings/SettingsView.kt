@@ -41,9 +41,10 @@ import kotlinx.coroutines.withContext
 import me.yetone.alma.agents.AdvancedSection
 import me.yetone.alma.app.AlmaApplication
 import me.yetone.alma.app.AppIconManager
-import me.yetone.alma.app.Appearance
 import me.yetone.alma.app.AppModel
+import me.yetone.alma.app.Appearance
 import me.yetone.alma.app.ConnectionStatus
+import me.yetone.alma.app.LinkTrouble
 import me.yetone.alma.app.NotificationStatus
 import me.yetone.alma.app.PushCenter
 import me.yetone.alma.artifacts.TerminalFont
@@ -297,7 +298,7 @@ private fun SettingsRoot(
                                 } else if (state != null) Row(verticalAlignment = Alignment.CenterVertically) {
                                     PresenceDot(if (state == PairingPresence.Online) Theme.Status.done else Sys.gray3)
                                     Spacer(Modifier.width(5.dp))
-                                    T(if (state == PairingPresence.Online) "Online" else "Offline", IosFont.footnote, Sys.secondaryLabel, maxLines = 1)
+                                    T(if (state == PairingPresence.Online) "Online" else app.offlineLine(p.id), IosFont.footnote, Sys.secondaryLabel, maxLines = 1)
                                 }
                                 else T("Paired ${dateOnly(p.pairedAt)}", IosFont.footnote, Sys.secondaryLabel, maxLines = 1)
                             }
@@ -573,7 +574,11 @@ private fun StatusText(app: AppModel) {
         }
         ConnectionStatus.Connecting -> "Connecting…" to Sys.secondaryLabel
         // One line: the row under Connection has the rest.
-        is ConnectionStatus.Offline -> ((if (app.relaySignInBlocks) app.relaySignIn?.title else null) ?: s.reason) to Theme.Status.waiting
+        is ConnectionStatus.Offline -> when (app.trouble) {
+            LinkTrouble.ComputerAway -> app.pairing?.let { app.offlineLine(it.id) } ?: s.reason
+            LinkTrouble.PhoneOffline -> "No internet on this phone"
+            null -> (if (app.relaySignInBlocks) app.relaySignIn?.title else null) ?: s.reason
+        } to Theme.Status.waiting
         ConnectionStatus.Unpaired -> "Not paired" to Sys.secondaryLabel
     }
     T(text, IosFont.footnote, color, maxLines = 1)

@@ -5,6 +5,7 @@
 package me.yetone.alma.networking
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -13,6 +14,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import me.yetone.alma.relay.RelayError
 import me.yetone.alma.relay.RelayResponseHead
 import me.yetone.alma.relay.RelayTunnel
@@ -270,7 +272,7 @@ class DirectBackend(base: URI) : Backend {
             base.startsWith("http") -> "ws" + base.removePrefix("http")
             else -> base
         }
-        return DirectSocket(socketClient, wsBase + path)
+        return DirectSocket(socketClient, wsBase + path).also { it.awaitOpen() }
     }
 
     override suspend fun shutdown() {
@@ -282,8 +284,13 @@ class DirectBackend(base: URI) : Backend {
 
 class DirectSocket(client: OkHttpClient, url: String) : BackendSocket {
     private val channel = Channel<SocketMessage>(Channel.UNLIMITED)
+    private val opened = CompletableDeferred<Unit>()
     override val messages: ReceiveChannel<SocketMessage> get() = channel
     private val ws: WebSocket = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            opened.complete(Unit)
+        }
+
         override fun onMessage(webSocket: WebSocket, text: String) {
             channel.trySend(SocketMessage.Text(text))
         }
@@ -302,9 +309,27 @@ class DirectSocket(client: OkHttpClient, url: String) : BackendSocket {
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            opened.completeExceptionally(t)
             channel.close()
         }
     })
+
+    /** A socket that is only being dialed isn't a link: handed out at once,
+     *  a phone without a network read as connected, and what was sent into it
+     *  was gone. */
+    suspend fun awaitOpen() {
+        try {
+            if (withTimeoutOrNull(DIAL_TIMEOUT_MS) { opened.await() } == null) throw IOException("timed out")
+        } catch (e: Throwable) {
+            ws.cancel()
+            channel.close()
+            throw e
+        }
+    }
+
+    private companion object {
+        const val DIAL_TIMEOUT_MS = 10_000L
+    }
 
     override suspend fun send(text: String) {
         if (!ws.send(text)) throw IOException("socket closed")

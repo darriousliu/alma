@@ -152,7 +152,18 @@ class AppModel private constructor(
     /** Stand-in computers beside the one on screen (ALMA_DEV_HERDR_PEERS). */
     private var devPeers: List<Pairing> = emptyList()
     var pendingQuestions by mutableStateOf<List<PendingQuestion>>(emptyList()); private set
-    var status by mutableStateOf<ConnectionStatus>(ConnectionStatus.Unpaired); private set
+    private var statusNow by mutableStateOf<ConnectionStatus>(ConnectionStatus.Unpaired)
+    var status: ConnectionStatus
+        get() = statusNow
+        private set(value) {
+            val was = statusNow
+            statusNow = value
+            // Both edges: the computer was there now, or up to now.
+            if (was == ConnectionStatus.Online || value == ConnectionStatus.Online) pairing?.let { LastOnline.note(it.id) }
+            if (value == ConnectionStatus.Online) trouble = null
+        }
+    /** Why the link is down, once somebody could tell (GitHub: #1798). */
+    var trouble by mutableStateOf<LinkTrouble?>(null); private set
     /** The other paired computers: online or not, as the relay last said,
      *  for the device menus and Settings → Your Devices (Discord: jjb). */
     val presence = androidx.compose.runtime.mutableStateMapOf<String, me.yetone.alma.pairing.PairingPresence>()
@@ -651,6 +662,7 @@ class AppModel private constructor(
         }
         PairingStore.remove(id)
         PairingScoped.forget(id)
+        LastOnline.forget(id)
         me.yetone.alma.chat.CardShareStore.reset(id)
         me.yetone.alma.agents.AgentCache.forPairing(id)?.clear()
         me.yetone.alma.chat.ThreadCache.forPairing(id)?.clear()
@@ -709,6 +721,7 @@ class AppModel private constructor(
         desktopUpdate = null
         relaySignIn = null
         signInBlocks = false
+        trouble = null
         desktopRestarting = null
         desktopUpdatePoll?.cancel()
         desktopUpdatePoll = null
@@ -1467,15 +1480,31 @@ class AppModel private constructor(
     }
 
     /**
-     * While the link is down: asks the relay whether it is the computer's
-     * sign-in that keeps the phone out, not the network.
+     * While the link is down: whether the phone has a network, and, asked at
+     * the relay, whether the computer is there or its sign-in keeps the phone
+     * out.
      */
-    suspend fun checkRelaySignIn() {
+    suspend fun checkWhyDown() {
         val p = pairing ?: return
-        if (!p.link.e2e || status.isOnline) return
+        if (status.isOnline) return
+        val phoneOnline = LinkTrouble.phoneOnline()
+        // A pairing on the LAN alone has no relay to ask.
+        if (!p.link.e2e || phoneOnline == false) return takeTrouble(phoneOnline, null)
+        // A network again: dial now, before the relay's answer.
+        if (trouble == LinkTrouble.PhoneOffline) takeTrouble(phoneOnline, null)
         val r = me.yetone.alma.pairing.PairingPresenceProbe.probeWithIdentity(p.link)
         if (pairing?.id != p.id || status.isOnline) return
         takeRelayAnswer(r.presence, r.signInExpired)
+        takeTrouble(phoneOnline, r.presence)
+    }
+
+    internal fun takeTrouble(phoneOnline: Boolean?, presence: me.yetone.alma.pairing.PairingPresence?) {
+        val was = trouble
+        // A relay that didn't answer once takes nothing back.
+        if (presence == null && phoneOnline != false && was == LinkTrouble.ComputerAway) return
+        trouble = LinkTrouble.settle(phoneOnline, presence, signInBlocks)
+        // It is back: don't sit out what is left of the wait.
+        if (LinkTrouble.over(was, phoneOnline, presence)) retryConnection()
     }
 
     internal fun takeRelayAnswer(presence: me.yetone.alma.pairing.PairingPresence?, signInExpired: Boolean) {
@@ -1743,6 +1772,7 @@ class AppModel private constructor(
         for ((id, r) in answers) {
             val (state, identity) = r
             if (state == null) presence.remove(id) else presence[id] = state
+            if (state == me.yetone.alma.pairing.PairingPresence.Online) LastOnline.note(id)
             // A LAN pairing names its computer here: one reached over the
             // relay too folds into a single row.
             if (identity != null) learnIdentity(identity, id)
@@ -1756,14 +1786,17 @@ class AppModel private constructor(
         if (p.id == pairing?.id) return when (status) {
             ConnectionStatus.Online -> "Online"
             ConnectionStatus.Connecting -> "Connecting…"
-            else -> "Offline"
+            else -> offlineLine(p.id)
         }
         return when (presence[p.id]) {
             me.yetone.alma.pairing.PairingPresence.Online -> "Online"
-            me.yetone.alma.pairing.PairingPresence.Offline -> "Offline"
+            me.yetone.alma.pairing.PairingPresence.Offline -> offlineLine(p.id)
             null -> null
         }
     }
+
+    /** "Offline", and when it was last there if this phone knows. */
+    fun offlineLine(id: String): String = LastOnline.ago(id)?.let { "Offline · last online $it" } ?: "Offline"
 
     /**
      * Keep what /api/health said about a pairing's computer, then fold the

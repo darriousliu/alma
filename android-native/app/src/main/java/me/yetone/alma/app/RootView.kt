@@ -217,6 +217,14 @@ private val noteExit = slideOutVertically(iosSpring(0.3, 1.0)) { -it } +
  */
 @Composable
 private fun ReconnectingNote(app: AppModel) {
+    // ALMA_DEV_LINK_TROUBLE=phone | away: the note without a link that is down.
+    val devLinkTrouble = remember {
+        when (me.yetone.alma.support.DevFlags.env("ALMA_DEV_LINK_TROUBLE")) {
+            "phone" -> LinkTrouble.PhoneOffline
+            "away" -> LinkTrouble.ComputerAway
+            else -> null
+        }
+    }
     var shown by remember { mutableStateOf(false) }
     var awakeDownMs by remember { mutableStateOf(0L) }
     var elapsedSec by remember { mutableStateOf(0) }
@@ -262,11 +270,13 @@ private fun ReconnectingNote(app: AppModel) {
             shown = false
         }
     }
-    // A drop that lasts may be the computer's sign-in, not the network.
+    // A drop that lasts may not be the network: the computer is off, or its
+    // sign-in ran out.
     LaunchedEffect(shown) {
         while (shown) {
-            if (!me.yetone.alma.relay.AppPresence.inBackground) app.checkRelaySignIn()
-            delay(15_000)
+            if (!me.yetone.alma.relay.AppPresence.inBackground) app.checkWhyDown()
+            // The phone's own network costs nothing to look at.
+            delay(if (app.trouble == LinkTrouble.PhoneOffline) 2_000 else 15_000)
         }
     }
     // The computer's sign-in to the relay is what keeps the phone out.
@@ -277,21 +287,33 @@ private fun ReconnectingNote(app: AppModel) {
         app.relaySignInBlocks && app.desktopRestarting == null -> app.relaySignIn
         else -> null
     }
+    // The phone has no network, or the computer isn't there.
+    val trouble = devLinkTrouble ?: app.trouble?.takeIf { !app.status.isOnline && app.desktopRestarting == null }
+    // What is wrong and what to look at, where that is known and has to be
+    // put right at the computer: (title, caption).
+    val card: Pair<String, String>? = when {
+        signIn != null -> signIn.title to signIn.downCaption
+        trouble != null -> {
+            val p = app.pairing
+            trouble.caption(p?.let { LastOnline.ago(it.id) })?.let { trouble.title(p?.let { c -> c.alias ?: c.name }) to it }
+        }
+        else -> null
+    }
     // Once read, the card is one line like the other notes: it may stand for
     // hours, over a page's search field.
     var folded by remember { mutableStateOf(false) }
     var unfolds by remember { mutableIntStateOf(0) }
-    LaunchedEffect((shown || RelaySignIn.devAway) && signIn != null, unfolds) {
+    LaunchedEffect((shown || RelaySignIn.devAway || devLinkTrouble != null) && card != null, unfolds) {
         folded = false
-        if (signIn == null) return@LaunchedEffect
+        if (card == null) return@LaunchedEffect
         delay(8000)
         folded = true
     }
-    AnimatedVisibility(shown || RelaySignIn.devAway, enter = noteEnter, exit = noteExit) {
+    AnimatedVisibility(shown || RelaySignIn.devAway || devLinkTrouble != null, enter = noteEnter, exit = noteExit) {
         val place = TopChrome.placement()
-        if (signIn != null && !folded) {
+        if (card != null && !folded) {
             me.yetone.alma.settings.RelaySignInCard(
-                signIn.title, signIn.downCaption,
+                card.first, card.second,
                 Modifier.padding(horizontal = 12.dp).padding(top = place?.gap ?: 58.dp),
             ) { app.retryConnection() }
             return@AnimatedVisibility
@@ -303,15 +325,25 @@ private fun ReconnectingNote(app: AppModel) {
                 .offset(x = place?.shift ?: 0.dp)
                 .floatingChrome(CircleShape)
                 .clickable(remember { MutableInteractionSource() }, null) {
-                    if (signIn != null) unfolds++
+                    if (card != null) unfolds++
                     app.retryConnection()
                 }
-                .padding(start = if (signIn == null) 12.dp else 14.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = if (card == null && trouble == null) 12.dp else 14.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (signIn != null) {
-                T(signIn.title, IosFont.footnote.semibold, Theme.Text.primary, maxLines = 1)
+            if (card != null) {
+                T(card.first, IosFont.footnote.semibold, Theme.Text.primary, maxLines = 1)
+                return@Row
+            }
+            if (trouble != null) {
+                androidx.compose.material3.Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) { append(trouble.title(null)) }
+                        withStyle(SpanStyle(color = Sys.secondaryLabel)) { append(me.yetone.alma.support.L10n.tr(" · Reconnects by itself")) }
+                    },
+                    style = IosFont.footnote, color = Theme.Text.primary, maxLines = 1,
+                )
                 return@Row
             }
             Spinner(SpinnerSize.mini)

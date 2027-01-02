@@ -36,6 +36,7 @@ class AlmaApplication : Application() {
             }
             override fun onStop(owner: LifecycleOwner) {
                 me.yetone.alma.relay.AppPresence.wentToBackground()
+                if (app.status.isOnline) app.pairing?.let { LastOnline.note(it.id) }
                 me.yetone.alma.support.LaunchGuard.background()
             }
         })

@@ -1033,7 +1033,7 @@ private fun SideChatHint(app: AppModel, model: ThreadModel, agent: SideAgent?, o
                 }
             }
         } else {
-            LoadingHint(app.status)
+            LoadingHint(app.status, app.trouble)
         }
         return
     }

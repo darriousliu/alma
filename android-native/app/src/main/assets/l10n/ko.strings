@@ -403,6 +403,15 @@
 "OK" = "확인";
 "Off" = "끔";
 "Offline" = "오프라인";
+"No internet on this phone" = "휴대폰이 인터넷에 연결되어 있지 않아요";
+" · Reconnects by itself" = " · 연결되면 자동으로 다시 연결해요";
+"The computer is offline" = "컴퓨터가 오프라인이에요";
+"%@ is offline" = "%@ 오프라인";
+"Check that it's on and awake, connected to the internet, and running Alma." = "컴퓨터가 켜져 있고 잠자기 상태가 아닌지, 인터넷에 연결되어 있는지, Alma가 실행 중인지 확인해 주세요.";
+"Last online %@" = "마지막 온라인: %@";
+"Offline · last online %@" = "오프라인 · 마지막 온라인: %@";
+"Loads once this phone is online again" = "휴대폰이 다시 연결되면 불러와요";
+"Loads once the computer is back online" = "컴퓨터가 다시 온라인이 되면 불러와요";
 "offline" = "오프라인";
 "%@ · offline" = "%@ · 오프라인";
 "Online" = "온라인";
