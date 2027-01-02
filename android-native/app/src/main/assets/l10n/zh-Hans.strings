@@ -1188,6 +1188,20 @@
 "Logout from OAuth provider" = "退出 OAuth 服务商登录";
 "Show all keyboard shortcuts" = "查看所有快捷键";
 "Show changelog entries" = "查看更新日志";
+"Show the session's configuration and token usage" = "查看会话配置和 token 用量";
+"Answer faster, for more of your usage" = "回复更快，用量也更多";
+"Choose what it may do without asking" = "选择哪些操作无需询问";
+"Plan before making changes" = "先做计划，再动手改";
+"Work until a goal is reached" = "一直做到目标达成";
+"Fork the conversation" = "分叉对话";
+"Rename the conversation" = "重命名对话";
+"Show the git diff, new files included" = "查看 git 改动，包括新文件";
+"List MCP tools" = "列出 MCP 工具";
+"Use a skill" = "使用技能";
+"Show usage and limits" = "查看用量和额度";
+"Set how hard the model thinks" = "设置模型的思考强度";
+"Run a prompt again and again" = "反复运行一条提示词";
+"Find out what goes wrong in this session" = "排查本会话的问题";
 
 /* Batch 3: New Replies, ⌘K, the menu bar */
 "New Replies" = "新回复";
