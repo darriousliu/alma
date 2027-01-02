@@ -92,6 +92,7 @@ import me.yetone.alma.inbox.InboxList
 import me.yetone.alma.inbox.InboxListPage
 import me.yetone.alma.inbox.InboxRoute
 import me.yetone.alma.inbox.InboxTabMark
+import me.yetone.alma.networking.AppSettings
 import me.yetone.alma.settings.Feature
 import me.yetone.alma.settings.shows
 import me.yetone.alma.support.Defaults
@@ -101,7 +102,19 @@ import me.yetone.alma.support.L10n
 /** `key` is what Defaults keeps ("threads.layout"), the same words as iOS. */
 enum class ThreadsLayout(val label: String, val key: String) {
     Recents("Recents", "recents"), Projects("Projects", "projects"), Gtd("GTD", "gtd"), Smart("Smart", "smart");
-    companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Recents }
+
+    /** The check in Features to Show that takes its tab away. Recents and
+     *  Projects always stay (GitHub: alma-releases#1139). */
+    val feature: Feature? get() = when (this) {
+        Recents, Projects -> null
+        Gtd -> Feature.Gtd
+        Smart -> Feature.Smart
+    }
+
+    companion object {
+        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Recents
+        fun shown(settings: AppSettings): List<ThreadsLayout> = entries.filter { it.feature?.let(settings::shows) != false }
+    }
 }
 
 private val gutter = Theme.Spacing.gutter
@@ -275,6 +288,14 @@ fun ThreadsView(app: AppModel) {
         // Dev: ALMA_DEV_LAYOUT=projects|recents|gtd|smart opens on that tab without touching the saved choice.
         val dev = DevFlags.env("ALMA_DEV_LAYOUT")
         mutableStateOf(ThreadsLayout.of(dev ?: Defaults.string("threads.layout")))
+    }
+    val tabs = ThreadsLayout.shown(app.settings)
+    // The tab it stands on was hidden: back to the first.
+    LaunchedEffect(tabs) {
+        if (layout !in tabs) {
+            layout = ThreadsLayout.Recents
+            Defaults.set("threads.layout", layout.key)
+        }
     }
     LaunchedEffect(layout, pairingId, app.status.isOnline) {
         if (layout == ThreadsLayout.Smart) {
@@ -970,7 +991,7 @@ fun ThreadsView(app: AppModel) {
     @Composable
     fun Titles(listState: androidx.compose.foundation.lazy.LazyListState, modifier: Modifier = Modifier) {
         Column(modifier) {
-            LayoutTitles(layout, { new ->
+            LayoutTitles(tabs, layout, { new ->
                 if (new != layout) {
                     Haptics.selection()
                     places.switch(layout, new, listState, above = if (wide) 0 else 1)

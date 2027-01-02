@@ -385,6 +385,7 @@ private fun SettingsRoot(
                     footer = if (projectsSort == me.yetone.alma.threads.ChatSort.Manual) "Keep the order you dragged chats into on your computer. Synced with desktop." else null,
                 ) {
                     for ((layout, title) in listOf(me.yetone.alma.threads.ThreadsLayout.Projects to "Projects", me.yetone.alma.threads.ThreadsLayout.Gtd to "GTD")) {
+                        if (layout.feature?.let(app.settings::shows) == false) continue
                         val sort = if (layout == me.yetone.alma.threads.ThreadsLayout.Gtd) gtdSort else projectsSort
                         MenuRow(
                             title, sort.label,

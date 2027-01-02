@@ -36,6 +36,12 @@ enum class Feature(val id: String, private val title: String) {
     SideChat("sideChat", "Side Chat"),
     /** Ship and its menu over an agent chat's composer; the desktop has none. */
     Ship("ship", "Ship"),
+    /** The mics of every composer, and talking by holding the empty field.
+     *  The phones' own, like the two tabs: the desktop has neither. */
+    VoiceInput("voiceInput", "Voice input"),
+    /** The chat list's GTD and Smart tabs. */
+    Gtd("gtd", "GTD"),
+    Smart("smart", "Smart"),
     Git("git", "Changes & Git"),
     Terminal("terminal", "Terminal"),
     Browser("browser", "Browser"),
@@ -46,8 +52,8 @@ enum class Feature(val id: String, private val title: String) {
 
     companion object {
         val groups = listOf(
-            "Lists" to listOf(Inbox, RemoteDesktop, Bots, Boards, Legion, Quota),
-            "Chat" to listOf(Goals, PermissionMode, ScheduledSend, PromptOptimize, SideChat, Ship),
+            "Lists" to listOf(Inbox, Gtd, Smart, RemoteDesktop, Bots, Boards, Legion, Quota),
+            "Chat" to listOf(Goals, PermissionMode, ScheduledSend, PromptOptimize, SideChat, Ship, VoiceInput),
             "Tools" to listOf(Git, Terminal, Browser, Outputs, Simulator),
         )
 

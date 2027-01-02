@@ -4,6 +4,7 @@ import me.yetone.alma.agents.AgentDockTab
 import me.yetone.alma.artifacts.WorkspaceSheet
 import me.yetone.alma.networking.AppSettings
 import me.yetone.alma.support.JsonValue
+import me.yetone.alma.threads.ThreadsLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,6 +39,21 @@ class FeaturesTest {
     @Test fun remoteDesktopHides() {
         assertFalse(settings("""["remoteDesktop"]""").shows(Feature.RemoteDesktop))
         assertTrue(settings("""["computers"]""").shows(Feature.RemoteDesktop))
+    }
+
+    /** GTD and Smart are tabs a person can leave out; Recents and Projects
+     *  always stay (GitHub: alma-releases#1139). */
+    @Test fun hiddenTabsLeaveTheChatList() {
+        assertEquals(ThreadsLayout.entries.toList(), ThreadsLayout.shown(settings("[]")))
+        assertEquals(listOf(ThreadsLayout.Recents, ThreadsLayout.Projects, ThreadsLayout.Smart), ThreadsLayout.shown(settings("""["gtd"]""")))
+        assertEquals(listOf(ThreadsLayout.Recents, ThreadsLayout.Projects), ThreadsLayout.shown(settings("""["gtd","smart"]""")))
+        assertEquals(ThreadsLayout.entries.toList(), ThreadsLayout.shown(settings("""["recents","projects"]""")))
+    }
+
+    /** The composers' mics go with one check (GitHub: #1813, alma-releases#1140). */
+    @Test fun voiceInputHidesByItself() {
+        val s = settings("""["voiceInput"]""")
+        assertEquals(listOf(Feature.VoiceInput), Feature.entries.filter { !s.shows(it) })
     }
 
     @Test fun settingKeepsTheOtherIds() {

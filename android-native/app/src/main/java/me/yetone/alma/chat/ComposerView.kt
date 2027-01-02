@@ -424,7 +424,10 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
         (context.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)
             ?.isTouchExplorationEnabled == true
     }
-    val holdAvailable = !touchExploring && model.editing == null && !tapDictating
+    // Voice input can be left out of the composer: no mic, and a hold on the
+    // empty field is the field's own (GitHub: #1813).
+    val voiceShown = app?.settings?.shows(Feature.VoiceInput) != false
+    val holdAvailable = voiceShown && !touchExploring && model.editing == null && !tapDictating
     // Text on the clipboard: with the keyboard up, holding the empty field
     // is the field's own long press, which offers Paste; holding talked and
     // nothing could be pasted (Discord: fan). Keyboard down, it still talks,
@@ -444,12 +447,12 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
     val holdOnField = holdAvailable && !(focused && clipHasText)
     // Words typed: the field's long press is the text's, and talking is
     // the mic at the field's end (iOS's micShown).
-    val micInField = hold == null && !tapDictating && !handsFree && model.editing == null &&
+    val micInField = voiceShown && hold == null && !tapDictating && !handsFree && model.editing == null &&
         !textEmpty
     // The empty field's own mic, at its end: one tap dictates, with no word
     // typed first (Discord: watsonldac). Held, it talks and sends as the
     // field does. Alma's own chat has the big one in Send's place already.
-    val fieldMic = tools && if (hold != null) holdByFieldMic else !tapDictating && !handsFree && model.editing == null && textEmpty
+    val fieldMic = tools && if (hold != null) holdByFieldMic else voiceShown && !tapDictating && !handsFree && model.editing == null && textEmpty
     val showOptimize = hold == null && !tapDictating && !handsFree &&
         (promptOptimizer.isOptimizing || !textBlank && app?.settings?.shows(Feature.PromptOptimize) != false)
     val showOptimizeUndo = hold == null && !tapDictating && !handsFree && promptOptimizer.canUndo
@@ -2011,7 +2014,7 @@ fun ComposerView(model: ThreadModel, placeholder: String? = null, more: () -> Li
             // (each held its full width to the end of its exit before; iOS
             // gives send the same width-following slot).
             AnimatedVisibility(
-                !tools && hold == null && !tapDictating && !handsFree && dictation.state == me.yetone.alma.artifacts.Dictation.State.Idle &&
+                voiceShown && !tools && hold == null && !tapDictating && !handsFree && dictation.state == me.yetone.alma.artifacts.Dictation.State.Idle &&
                     !canSend && !(model.isGenerating && !personalChat),
                 enter = scaleIn(Motion.snappy(), 0.6f) + fadeIn(Motion.snappy()) + expandHorizontally(Motion.snappy(), clip = false),
                 exit = scaleOut(Motion.snappy(), 0.6f) + fadeOut(Motion.snappy()) + shrinkHorizontally(Motion.snappy(), clip = false),
