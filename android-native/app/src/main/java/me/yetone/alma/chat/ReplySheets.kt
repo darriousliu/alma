@@ -53,6 +53,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -447,7 +448,9 @@ internal class FileFaces(
     }
 }
 
-/** A note's first lines, printed on a page. */
+/** A note's first lines, printed on a page: the ink alone, on nothing, so that
+ *  one picture takes the paper and the ink of a light page and a dark one
+ *  ([SheetPaper]). */
 internal object NotePage {
     data class Line(
         val text: String,
@@ -466,7 +469,6 @@ internal object NotePage {
     fun draw(text: String, kind: String): Bitmap {
         val bitmap = Bitmap.createBitmap((WIDE * SCALE).roundToInt(), (TALL * SCALE).roundToInt(), Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(bitmap)
-        canvas.drawColor(android.graphics.Color.WHITE)
         canvas.clipRect(0f, 0f, bitmap.width - PAD * SCALE, bitmap.height.toFloat())
         var y = PAD
         for (line in lines(text, kind)) {
@@ -475,7 +477,7 @@ internal object NotePage {
             val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
                 textSize = line.size * SCALE
                 typeface = if (line.mono) Typeface.MONOSPACE else Typeface.create(Typeface.DEFAULT, if (line.bold) 600 else 400, false)
-                color = android.graphics.Color.argb(if (line.bold) 255 else 209, 28, 28, 30)
+                color = android.graphics.Color.argb(if (line.bold) 255 else 209, 0, 0, 0)
             }
             val high = line.size * (if (line.bold) 1.25f else 1.5f) * SCALE
             val room = ((WIDE - PAD * 2 - line.indent) * SCALE).toInt()
@@ -774,7 +776,9 @@ private fun SheetMeta(file: ReplyFile, face: FileFace?, note: String?) =
 internal fun sheetMeta(kind: String, bytes: Long): String =
     listOf(kind.uppercase(), if (bytes > 0) byteSize(bytes) else "").filter { it.isNotEmpty() }.joinToString(" · ")
 
-/** The sheet itself: paper, in the light the page has. */
+/** The sheet itself: paper, in the light the page has. A note is set in the
+ *  page's own paper and ink, dark on a dark page; a PDF, a document and a
+ *  picture look the way they were made, a little dimmed there. */
 @Composable
 internal fun SheetPaper(face: FileFace?, kind: String, loading: Boolean, press: InteractionSource, modifier: Modifier = Modifier) {
     val video = ChatFileParts.isVideo("x.$kind", null)
@@ -785,17 +789,19 @@ internal fun SheetPaper(face: FileFace?, kind: String, loading: Boolean, press: 
     val there by animateFloatAsState(if (image != null) 1f else 0f, tween(220, easing = Motion.enter), label = "sheet")
     val busy by animateFloatAsState(if (loading) 1f else 0f, tween(180, easing = Motion.enter), label = "sheet-load")
     val ground = Theme.Text.primary
+    val note = kind in FileFaces.notes
+    val stock = if (note) Theme.Surface.paper else Color.White
     Box(
-        modifier.sheetPress(press).drawBehind { paper(image, there, ground, if (video) 6.dp.toPx() else 3.dp.toPx(), dark) }.clearAndSetSemantics {},
+        modifier.sheetPress(press).drawBehind { paper(image, there, ground, stock, ground.takeIf { note }, if (video) 6.dp.toPx() else 3.dp.toPx(), dark) }.clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
         // Until the page is here: what will lie in this place.
         if (image == null) Sym(if (video) "film" else FileKind.of("x.$kind", false).symbol, 18.dp, Theme.Text.tertiary, Modifier.graphicsLayer { alpha = (1 - there) * (1 - busy) })
         if (video && image != null) PlayMark(Modifier.graphicsLayer { alpha = there * (1 - busy) })
         if (busy > 0f) Box(
-            Modifier.fillMaxSize().alpha(busy).background(if (image == null) Color.Transparent else Color.White.copy(alpha = 0.6f)),
+            Modifier.fillMaxSize().alpha(busy).background(if (image == null) Color.Transparent else stock.copy(alpha = 0.6f)),
             contentAlignment = Alignment.Center,
-        ) { Spinner(SpinnerSize.small, if (image == null) Theme.Text.secondary else Color.Black.copy(alpha = 0.55f)) }
+        ) { Spinner(SpinnerSize.small, if (image == null || note) Theme.Text.secondary else Color.Black.copy(alpha = 0.55f)) }
     }
 }
 
@@ -808,19 +814,24 @@ internal fun HoldFace(face: FileFace?) {
     }
 }
 
-private fun DrawScope.paper(image: ImageBitmap?, there: Float, ground: Color, corner: Float, dark: Boolean) {
+/** [ink]: the picture is a note's words alone, printed in it on the [stock]. */
+private fun DrawScope.paper(image: ImageBitmap?, there: Float, ground: Color, stock: Color, ink: Color?, corner: Float, dark: Boolean) {
     val round = CornerRadius(corner)
     // Two shadows, a sheet's own edge and the desk's: only paper that is
     // there throws them.
     if (image != null && there > 0f) {
-        shadow(corner, 1.5f, 1f, (if (dark) 0.35f else 0.06f) * there)
-        shadow(corner, 6f, 3f, (if (dark) 0.30f else 0.08f) * there)
+        shadow(stock, corner, 1.5f, 1f, (if (dark) 0.35f else 0.06f) * there)
+        shadow(stock, corner, 6f, 3f, (if (dark) 0.30f else 0.08f) * there)
     }
     val shape = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), round)) }
     if (image == null || there < 1f) drawPath(shape, ground.copy(alpha = 0.05f))
     if (image != null) clipPath(shape) {
-        drawImage(image, dstSize = IntSize(ceil(size.width).toInt(), ceil(size.height).toInt()), alpha = there, filterQuality = FilterQuality.Medium)
-        if (dark) drawRect(Color.Black, alpha = 0.1f * there)
+        if (ink != null) drawRect(stock, alpha = there)
+        drawImage(
+            image, dstSize = IntSize(ceil(size.width).toInt(), ceil(size.height).toInt()), alpha = there,
+            colorFilter = ink?.let { ColorFilter.tint(it) }, filterQuality = FilterQuality.Medium,
+        )
+        if (dark && ink == null) drawRect(Color.Black, alpha = 0.1f * there)
     }
     val line = 0.5.dp.toPx().coerceAtLeast(1f)
     drawRoundRect(
@@ -830,9 +841,9 @@ private fun DrawScope.paper(image: ImageBitmap?, there: Float, ground: Color, co
 }
 
 /** A shadow as iOS throws it: [radius] is the blur's sigma, [down] how far under. */
-private fun DrawScope.shadow(corner: Float, radius: Float, down: Float, alpha: Float) = drawIntoCanvas {
+private fun DrawScope.shadow(stock: Color, corner: Float, radius: Float, down: Float, alpha: Float) = drawIntoCanvas {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
+        color = stock.toArgb()
         setShadowLayer((radius.dp.toPx() - 0.5f).coerceAtLeast(0.5f) / 0.577f, 0f, down.dp.toPx(), Color.Black.copy(alpha = alpha).toArgb())
     }
     it.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, corner, corner, paint)

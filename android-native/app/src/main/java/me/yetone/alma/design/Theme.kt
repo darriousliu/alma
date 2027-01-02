@@ -90,6 +90,7 @@ object Theme {
         val surfaceCardPicked = dyn(0xe9e9ee, 0x2d2d33)
         val codeBlock = dyn(0xf9f9fb, 0x1f1f23) // --card-2
         val codeEdge = dyn(0xececf0, 0x2c2c32) // --line-2
+        val paper = dyn(0xffffff, 0x2d2d33)
     }
 
     object Bubble {
@@ -122,6 +123,8 @@ object Theme {
         /** A fenced code block: --card-2 inside a --line-2 edge. */
         val codeBlock: Color @Composable @ReadOnlyComposable get() = P.codeBlock.value
         val codeEdge: Color @Composable @ReadOnlyComposable get() = P.codeEdge.value
+        /** The sheet a note's first page is set on (SheetPaper). */
+        val paper: Color @Composable @ReadOnlyComposable get() = P.paper.value
         val separator: Color @Composable @ReadOnlyComposable get() = Palette.border
         val selection: Color @Composable @ReadOnlyComposable get() = P.selection.value
         /**
