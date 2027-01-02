@@ -3472,7 +3472,7 @@ internal fun AgentPromptBanner(
                 if (tabbed != null && tabbed.tabs.size > 1 && tab != null) {
                     PromptTabs(tabbed.tabs, tab) { go(it, tab, tabbed) }
                 } else prompt?.header?.takeIf { it.isNotEmpty() }?.let { header ->
-                    T(header, IosFont.caption.semibold, Theme.Text.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    T(PendingPrompt.shownHeader(header), IosFont.caption.semibold, Theme.Text.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 T(prompt?.question ?: "Waiting for you", IosFont.subheadline.semibold, Theme.Text.primary, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 // The screen hasn't come through for a while: say so, rather

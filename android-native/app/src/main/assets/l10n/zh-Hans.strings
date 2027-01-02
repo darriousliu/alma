@@ -698,6 +698,12 @@
 "Waiting for approval" = "等待批准";
 "Waiting for the screen…" = "正在等待画面…";
 "Waiting for you" = "等你处理";
+"Question %@/%@" = "第 %@/%@ 题";
+"1 question waiting" = "有 1 个问题等你回答";
+"%@ questions waiting" = "有 %@ 个问题等你回答";
+"Answer question (⇧←)" = "回答问题（⇧←）";
+"Answer questions (⇧←)" = "回答问题（⇧←）";
+"Next: %@" = "下一题：%@";
 "Waiting for your OK" = "等待你确认";
 "Waiting…" = "等待中…";
 "Warning" = "警告";

@@ -708,6 +708,12 @@
 "Waiting for approval" = "승인 대기 중";
 "Waiting for the screen…" = "화면을 기다리는 중…";
 "Waiting for you" = "응답 대기 중";
+"Question %@/%@" = "질문 %@/%@";
+"1 question waiting" = "답변을 기다리는 질문 1개";
+"%@ questions waiting" = "답변을 기다리는 질문 %@개";
+"Answer question (⇧←)" = "질문에 답하기 (⇧←)";
+"Answer questions (⇧←)" = "질문에 답하기 (⇧←)";
+"Next: %@" = "다음 질문: %@";
 "Waiting for your OK" = "승인 대기 중";
 "Waiting…" = "대기 중…";
 "Warning" = "경고";

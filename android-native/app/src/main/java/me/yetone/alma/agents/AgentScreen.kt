@@ -104,6 +104,7 @@ import me.yetone.alma.relay.SocketMessage
 import me.yetone.alma.support.Defaults
 import me.yetone.alma.support.Haptics
 import me.yetone.alma.support.JsonValue
+import me.yetone.alma.support.L10n
 import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.math.max
@@ -737,7 +738,10 @@ data class PendingPrompt(
                     option.copy(label = ownColumn(option.label))
                 }
             }
-            val header = question["header"]?.string
+            val tag = question["header"]?.string
+            // Which of Codex's questions is up is said only on the screen.
+            val place = this.header?.takeIf(codexPlaceRe::matches)
+            val header = if (place == null) tag else if (tag.isNullOrEmpty()) place else "$tag · $place"
             return copy(
                 options = out,
                 question = question["question"]?.string ?: this.question,
@@ -1226,7 +1230,7 @@ data class PendingPrompt(
             val lines = blankHcNotes(screen.split("\n"))
             // agy's, omp's and Dim's panels, and Codex's queued async question
             // indicator, stand over their input boxes.
-            if (agyApprovalRow(lines) >= 0 || ompApprovalRow(lines) >= 0 || OmpAsk.shows(lines) || DimPrompt.read(lines) != null || codexQueuedRow(lines) != null) return false
+            if (agyApprovalRow(lines) >= 0 || ompApprovalRow(lines) >= 0 || OmpAsk.shows(lines) || DimPrompt.read(lines) != null || codexAsksInQueue(lines)) return false
             var h = hintRow(lines)
             if (h < 0) {
                 val last = lines.indexOfLast { trimFrame(it).isNotEmpty() }
@@ -1464,7 +1468,7 @@ data class PendingPrompt(
          *  herdr.ScreenDialog. */
         fun screenDialog(screen: String): Boolean {
             val lines = blankHcNotes(screen.split("\n"))
-            if (agyApprovalRow(lines) >= 0 || ompApprovalRow(lines) >= 0 || OmpAsk.shows(lines) || ompSwitchSheet(lines) != null || DimPrompt.read(lines) != null || codexQueuedRow(lines) != null) return true
+            if (agyApprovalRow(lines) >= 0 || ompApprovalRow(lines) >= 0 || OmpAsk.shows(lines) || ompSwitchSheet(lines) != null || DimPrompt.read(lines) != null || codexAsksInQueue(lines)) return true
             val h = hintRow(lines)
             // Keys above the input box are the transcript's: a dialog takes its place.
             return h >= 0 && !underInputBox(lines, h) && !inputBoxBelow(lines, h)
@@ -1573,6 +1577,125 @@ data class PendingPrompt(
         private val codexQueuedCountRe = Regex("""(?i)^(?:[•●·]\s*)?\?\s+(\d+)\s+questions?\b""")
         private val codexQueuedHintRe = Regex("""(?i)(?:⇧←|shift\+(?:←|left))\s+to\s+answer\b""")
 
+        private val shownPlaceRe = Regex("""(.+ · )(Question \d+/\d+)""")
+
+        /** A card's tag with which question it is ("Mode · Question 1/2") in
+         *  the user's language; the agent's own word stays as it is. */
+        fun shownHeader(header: String): String {
+            val (tag, place) = shownPlaceRe.matchEntire(header)?.destructured ?: return header
+            return tag + L10n.tr(place)
+        }
+
+        /** Whether Codex asks the user something in the input box's place or
+         *  over it: a question that waits collapsed, or an open one. */
+        fun codexAsksInQueue(lines: List<String>) = codexQueuedRow(lines) != null || codexQuestion(lines) != null
+
+        private val codexAskHeadRe = Regex("""(?:[•●·]\s*)?Queued follow-up inputs""")
+        private val codexAskKeysRe = Regex("""(?i)(?:⌃|\^|ctrl\s?\+\s?)\]\s+skip\b""")
+        private val codexAskTipsRe = Regex("""option \d+/\d+|\S+\s+(?:submit|accept)|option \d+/\d+\s+\S+\s+(?:submit|accept)""")
+        private val codexAskAllRe = Regex("""\boption \d+/(\d+)\b""")
+        private val codexAskOfRe = Regex("""(\d+) of (\d+)""")
+        private val codexAskRowRe = Regex("""(›\s+)?(\d+)\.\s+(.*)""")
+        private val codexPlaceRe = Regex("""Question \d+/\d+""")
+
+        /** The open question of Codex's queue, which takes the input box's
+         *  place and ends the screen with its own keys ("enter submit   ⌃]
+         *  skip   ⇧→ main prompt"): its choices, the last of them for the
+         *  user's own words, or a field alone. As desktop-native's
+         *  `codexQuestion`. */
+        fun codexQuestion(lines: List<String>): PendingPrompt? {
+            var foot = -1
+            var under = 0
+            for (i in lines.indices.reversed()) {
+                if (i < lines.size - 25 || under > 3) break
+                val t = trimFrame(lines[i])
+                if (codexAskKeysRe.containsMatchIn(t)) {
+                    foot = i
+                    break
+                }
+                if (t.isNotEmpty()) under++
+            }
+            if (foot < 0) return null
+            val head = (foot - 1 downTo maxOf(0, foot - 60)).firstOrNull { codexAskHeadRe.matches(trimFrame(lines[it])) } ?: return null
+            // A narrow pane puts the first keys on rows of their own.
+            var end = foot
+            while (end > head + 1 && codexAskTipsRe.matches(trimFrame(lines[end - 1]))) end--
+            val hints = lines.drop(end).map(::trimFrame).filter { it.isNotEmpty() }.joinToString("   ")
+
+            // Blank rows part the messages that wait, the question and its answer.
+            val parts = mutableListOf<List<String>>()
+            var part = mutableListOf<String>()
+            for (i in head + 1..end) {
+                val t = if (i < end) trimFrame(lines[i]) else ""
+                if (t.isNotEmpty()) {
+                    part += t
+                } else if (part.isNotEmpty()) {
+                    parts += part
+                    part = mutableListOf()
+                }
+            }
+            while (parts.firstOrNull()?.first()?.startsWith("↳") == true) parts.removeAt(0)
+            val place = parts.firstOrNull()?.first()?.let(codexAskOfRe::matchEntire)
+            if (place != null) {
+                val rest = parts.removeAt(0).drop(1)
+                if (rest.isNotEmpty()) parts.add(0, rest)
+            }
+            if (parts.isEmpty()) return null
+            val answer = parts.removeAt(parts.lastIndex)
+
+            val all = codexAskAllRe.find(hints)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val first = answer.indexOfFirst(codexAskRowRe::matches)
+            val cursor: Int?
+            val options: List<Option>
+            if (first >= 0 && (all > 0 || answer.any { codexAskRowRe.matchEntire(it)?.groupValues?.get(1)?.isNotEmpty() == true })) {
+                if (first > 0) parts += answer.take(first)
+                options = codexQuestionChoices(answer.drop(first), all)
+                cursor = options.indexOfFirst { it.selected }.takeIf { it >= 0 }
+            } else {
+                val words = answer.reduce(::join)
+                val empty = words == "Type your answer"
+                val erase = if (empty) 0 else codePoints(words).size + answer.size - 1
+                options = listOf(Option("1", if (empty) "Type something" else words, selected = true, write = Write(erase, listOf(listOf("enter")))))
+                cursor = 0
+            }
+            return PendingPrompt(
+                question = parts.joinToString("\n") { it.reduce(::join) }.ifEmpty { null },
+                options = options,
+                header = place?.let { "Question ${it.groupValues[1]}/${it.groupValues[2]}" },
+                cursor = cursor,
+                hints = hints,
+            )
+        }
+
+        /** The numbered rows; [all] is how many there are when some are off
+         *  the screen, 0 when every one shows. */
+        private fun codexQuestionChoices(rows: List<String>, all: Int): List<Option> {
+            val options = mutableListOf<Option>()
+            var wraps = 0
+            for (l in rows) {
+                val m = codexAskRowRe.matchEntire(l)
+                val last = options.lastOrNull()
+                if (m != null && (last == null || m.groupValues[2].toIntOrNull() == (last.number.toIntOrNull() ?: 0) + 1)) {
+                    options += Option(m.groupValues[2], m.groupValues[3], selected = m.groupValues[1].isNotEmpty())
+                    wraps = 0
+                } else if (last != null) {
+                    options[options.lastIndex] = last.copy(label = join(last.label, l))
+                    wraps++
+                }
+            }
+            val own = options.last()
+            if (all > 0 && own.number.toIntOrNull() != all) return options
+            val empty = own.label == "Other" || own.label == "Other (write an answer)"
+            val cursor = options.indexOfFirst { it.selected }
+            val steps = options.lastIndex - cursor
+            options[options.lastIndex] = own.copy(
+                label = if (empty) "Type something" else own.label,
+                keys = if (cursor < 0) listOf(listOf(own.number)) else if (steps == 0) null else listOf(List(steps) { "down" }),
+                write = Write(if (empty) 0 else codePoints(own.label).size + wraps, listOf(listOf("enter"))),
+            )
+            return options
+        }
+
         /** Returns the line index of the `⇧← to answer` hint and the queued
          *  question count when Codex's collapsed async question indicator is
          *  visible near the bottom of the screen. Mirrors desktop-native's
@@ -1599,6 +1722,7 @@ data class PendingPrompt(
         /** Turns Codex's collapsed async question indicator into a prompt
          *  whose action sends `shift+left` to open the interactive overlay. */
         fun codexQueuedQuestions(lines: List<String>): PendingPrompt? {
+            codexQuestion(lines)?.let { return it }
             val (_, count) = codexQueuedRow(lines) ?: return null
             val question = if (count > 1) "$count questions waiting" else "1 question waiting"
             val label = if (count > 1) "Answer questions (⇧←)" else "Answer question (⇧←)"
