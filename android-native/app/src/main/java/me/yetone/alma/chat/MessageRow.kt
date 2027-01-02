@@ -2771,6 +2771,7 @@ fun ToolDetailSheet(part: Part, onDismiss: () -> Unit) {
     val outputText: String = run {
         part.output.string?.let { return@run it }
         if (part.output.isNull) return@run ""
+        McpResult.text(part.output)?.let { return@run it }
         // A tool that returns a document (WebFetch's `markdown`) reads as that
         // document. Pretty JSON put it on one escaped line tens of thousands of
         // characters wide, which drew nothing (Discord report: an empty Output).
