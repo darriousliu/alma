@@ -437,6 +437,9 @@ data class BotRoom(
      *  a room's members think at once. null from a Mac before that, which
      *  only says who is speaking. */
     val thinkingBotIds: List<String>? = null,
+    /** Those of them whose conversation is being compacted before they
+     *  answer (`runtime.compactingBotIds`). */
+    val compactingBotIds: List<String> = emptyList(),
 ) {
     /** [ids] as the room's members, each once, in that order; a bot that is
      *  no longer a member is dropped. */
@@ -467,6 +470,7 @@ data class BotRoom(
                     .mapNotNull { it.string?.takeIf { id -> id.isNotEmpty() } },
                 thinkingBotIds = j["runtime"]?.get("thinkingBotIds")?.array
                     ?.mapNotNull { it.string?.takeIf { id -> id.isNotEmpty() } },
+                compactingBotIds = j["runtime"]?.get("compactingBotIds")?.array.orEmpty().mapNotNull { it.string },
             )
         }
     }

@@ -51,6 +51,8 @@ class BotsModel(private val scope: CoroutineScope) {
      *  said, and when: they light up at once, and a refresh that began
      *  before it cannot put back an older set. */
     var thinkingByRoom by mutableStateOf<Map<String, List<String>>>(emptyMap()); private set
+    /** Those of [thinkingByRoom] whose conversation is being compacted. */
+    var compactingByRoom by mutableStateOf<Map<String, List<String>>>(emptyMap()); private set
     private val thinkingAt = HashMap<String, Long>()
     var supported by mutableStateOf(true); private set
     var loaded by mutableStateOf(false); private set
@@ -136,12 +138,21 @@ class BotsModel(private val scope: CoroutineScope) {
         return room.authors(ids)
     }
 
+    /** Whether a room's thinking bot waits for its own conversation to be
+     *  compacted, which can take minutes. */
+    fun isCompacting(who: BotAuthorMeta, threadId: String): Boolean {
+        val ids = if (threadId in thinkingByRoom) compactingByRoom[threadId] else room(threadId)?.compactingBotIds
+        return ids.orEmpty().contains(who.botId)
+    }
+
     /** A room's change, as the Mac sends it: who is thinking comes with it. */
     fun handleRoomChanged(data: JsonValue) {
         val id = data["threadId"]?.string?.takeIf { it.isNotEmpty() } ?: return
         val list = data["thinkingBotIds"]?.array ?: return
         val ids = list.mapNotNull { it.string?.takeIf { s -> s.isNotEmpty() } }
         if (thinkingByRoom[id] != ids) thinkingByRoom = thinkingByRoom + (id to ids)
+        val compacting = data["compactingBotIds"]?.array.orEmpty().mapNotNull { it.string }
+        if (compactingByRoom[id].orEmpty() != compacting) compactingByRoom = compactingByRoom + (id to compacting)
         thinkingAt[id] = System.nanoTime()
     }
 
@@ -260,6 +271,7 @@ class BotsModel(private val scope: CoroutineScope) {
                     if (older.isNotEmpty()) {
                         older.forEach { thinkingAt.remove(it) }
                         thinkingByRoom = thinkingByRoom - older
+                        compactingByRoom = compactingByRoom - older
                     }
                     keep(overview.raw, fetchedRooms.raw, overview.arranged)
                 }
@@ -509,6 +521,7 @@ class BotsModel(private val scope: CoroutineScope) {
         channelBindings = emptyList()
         speakingByThread = emptyMap()
         thinkingByRoom = emptyMap()
+        compactingByRoom = emptyMap()
         thinkingAt.clear()
         details.clear()
         loaded = false

@@ -1535,7 +1535,8 @@ fun ChatView(
                             Modifier.fillMaxWidth().padding(horizontal = Theme.Spacing.gutter, vertical = 4.dp),
                             contentAlignment = Alignment.CenterStart,
                         ) {
-                            me.yetone.alma.personal.BotSpeakingCapsule(speakers, turnStartedAt(messages))
+                            me.yetone.alma.personal.BotSpeakingCapsule(speakers, turnStartedAt(messages),
+                                compacting = app.bots.isCompacting(speakers.first(), model.threadId))
                         }
                     }
                     // What this chat waits on, to Allow or Deny (Discord: fan).

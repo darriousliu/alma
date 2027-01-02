@@ -155,7 +155,7 @@ class BotsApiTest {
                     {"botId": "bot_dev", "slug": "dev", "name": "Dev"},
                     {"botId": "bot_pm", "slug": "pm", "name": "PM"}
                   ],
-                  "runtime": {"thinkingBotIds": ["bot_dev", "alma", "bot_gone"]}
+                  "runtime": {"thinkingBotIds": ["bot_dev", "alma", "bot_gone"], "compactingBotIds": ["bot_dev"]}
                 }
                 """.trimIndent(),
             ),
@@ -165,6 +165,13 @@ class BotsApiTest {
         val model = BotsModel(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
         model.devSeed(listOf(room))
         assertEquals(listOf("Dev", "Alma"), model.thinkingBots("th_room_7").map { it.name })
+        // Whose conversation is being compacted (GitHub: #1846).
+        val compacting = { model.thinkingBots("th_room_7").filter { model.isCompacting(it, "th_room_7") }.map { it.name } }
+        assertEquals(listOf("Dev"), compacting())
+        model.handleRoomChanged(json("""{"threadId":"th_room_7","thinkingBotIds":["bot_dev","alma"],"compactingBotIds":["alma"]}"""))
+        assertEquals(listOf("Alma"), compacting())
+        model.handleRoomChanged(json("""{"threadId":"th_room_7","thinkingBotIds":["bot_dev","alma"]}"""))
+        assertEquals(emptyList<String>(), compacting())
 
         // The newest room_state_changed says who, before any refetch.
         model.handleRoomChanged(json("""{"threadId":"th_room_7","thinkingBotIds":["bot_pm","bot_dev","alma"]}"""))
