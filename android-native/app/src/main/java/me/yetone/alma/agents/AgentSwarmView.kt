@@ -132,13 +132,15 @@ fun AgentSwarmBar(
     backend: Backend, model: AgentSwarmModel, modifier: Modifier = Modifier,
     /** Folded away for now (a phone's keyboard is up); the panel stays. */
     hidden: Boolean = false,
+    /** Whether its panel is open, held here when something else opens it too (the folded pill). */
+    sheet: androidx.compose.runtime.MutableState<Boolean> = remember { mutableStateOf(false) },
 ) {
     val computer = LocalHerdrComputer.current
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(model, backend) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { model.run(backend) }
     }
-    var open by remember { mutableStateOf(false) }
+    var open by sheet
     // The last swarm shown, so the strip can leave as it was.
     var last by remember { mutableStateOf(model.snap) }
     model.snap?.let { last = it }
@@ -264,7 +266,7 @@ fun AgentSwarmStrip(snap: SwarmSnap, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun SwarmRing(done: Int, total: Int, size: Dp) {
+internal fun SwarmRing(done: Int, total: Int, size: Dp) {
     val target = if (total > 0) done.toFloat() / total else 0f
     val f by animateFloatAsState(target, tween(280, easing = ease), label = "swarm-ring")
     val track = Theme.Palette.muted

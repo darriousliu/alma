@@ -200,8 +200,10 @@ fun LeadBar(
     modifier: Modifier = Modifier,
     /** The strip folds away for now (a phone's keyboard is up); the panel stays. */
     hidden: Boolean = false,
+    /** Whether its panel is open, held here when something else opens it too (the folded pill). */
+    sheet: androidx.compose.runtime.MutableState<Boolean> = remember { mutableStateOf(false) },
 ) {
-    var open by remember { mutableStateOf(false) }
+    var open by sheet
     val shows = Lead.showsStrip(model.links) && !hidden
     // The last links shown, so the strip leaves as it was.
     var last by remember { mutableStateOf(model.links) }
