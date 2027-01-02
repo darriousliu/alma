@@ -3486,17 +3486,33 @@ class AgentChatModel(val paneID: String, private val cache: AgentCache? = null) 
      *  chat's first message, sent just before the phone lost its link, went
      *  after 20s while the chat had not read the transcript yet, and the
      *  chat said "No conversation yet" under a working agent — the message
-     *  looked lost. */
+     *  looked lost. So it does while the agent works: Codex takes one in
+     *  only when the command it runs is over (alma-releases#1168). */
     fun sent(id: String, scope: CoroutineScope) {
-        val hold = SENT_HOLD_MS
+        val hold = sentHoldMs
         scope.launch {
             val since = System.currentTimeMillis()
             do {
                 delay(hold)
-            } while (waitingForTranscript && System.currentTimeMillis() - since < hold * 90)
+            } while (mayStillCome(id) && System.currentTimeMillis() - since < hold * 90)
             drop(setOf(id))
         }
     }
+
+    private fun mayStillCome(id: String): Boolean {
+        val item = sending.firstOrNull { it.id == id } ?: return false
+        return waitingForTranscript || (working && !isCommand(item.text ?: ""))
+    }
+
+    /** A command of the agent's own (/compact): no transcript need ever have it. */
+    private fun isCommand(text: String): Boolean {
+        val first = text.trim().substringBefore(' ')
+        return first.startsWith("/") && '/' !in first.drop(1)
+    }
+
+    /** How long a sent message is shown before the transcript or the queue
+     *  has it; tests shorten it. */
+    internal var sentHoldMs: Long = SENT_HOLD_MS
 
     /** The chat has not read the transcript a message just sent will be in:
      *  its first load is still to come or failed, or the agent has not
