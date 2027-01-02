@@ -512,6 +512,7 @@
 "New Room with @%@" = "和 @%@ 新增房間";
 "Manage" = "管理";
 "Manage Bots" = "管理機器人";
+"Arrange Accounts" = "排列帳號";
 "Arrange Bots" = "排列機器人";
 "Restore Default Order" = "恢復預設順序";
 "Couldn't save the order." = "沒能儲存順序。";

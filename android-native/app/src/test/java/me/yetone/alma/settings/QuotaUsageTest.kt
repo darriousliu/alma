@@ -19,6 +19,7 @@ import me.yetone.alma.support.JsonValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -86,6 +87,47 @@ class QuotaUsageTest {
         assertTrue(a.windows[2].reset(now, clock, day)!!.startsWith("resets Jan "))
         assertNull(a.windows[0].reset(now.plusSeconds(7200), clock, day)) // over already
         assertNull(a.windows[1].reset(now, clock, day))
+    }
+
+    /** A person's order is the computer's to keep: the page shows it as it
+     *  comes, puts a new one on the page at once, and has the old one back
+     *  where it couldn't be kept (GitHub: #1339). */
+    @Test fun quotaKeepsAPersonsOrder() = runBlocking {
+        val c = account("c1", "claude", window("5 hours", 20))
+        val x = account("x1", "codex", window("7 days", 20))
+        val g = account("g1", "grok", window("7 days", 20))
+        val b = StatsBackend(
+            mapOf("accounts" to listOf(g, x, c), "arranged" to false),
+            mapOf("success" to true), mapOf("accounts" to listOf(x, g, c), "arranged" to true),
+            mapOf("success" to true), mapOf("accounts" to listOf(g, x, c), "arranged" to false),
+            mapOf("accounts" to listOf(g, x, c)),
+        )
+        val api = AlmaApi(b)
+        val s = QuotaStore()
+        fun ids() = s.accounts.map { it.id }
+        s.load(api)
+        assertEquals(false, s.arranged)
+        assertEquals(listOf("c1", "x1", "g1"), ids())
+
+        assertNull(s.order(listOf("x1", "g1", "c1"), api))
+        assertEquals(listOf("GET /api/quotas", "PUT /api/quotas/order", "GET /api/quotas"), b.asked.toList())
+        assertEquals("""{"ids":["x1","g1","c1"]}""", b.sent)
+        assertEquals(true, s.arranged)
+        assertEquals(listOf("x1", "g1", "c1"), ids())
+
+        assertNull(s.order(emptyList(), api))
+        assertEquals("""{"ids":[]}""", b.sent)
+        assertEquals(false, s.arranged)
+        assertEquals(listOf("c1", "x1", "g1"), ids())
+
+        b.status = 500
+        assertNotNull(s.order(listOf("g1", "x1", "c1"), api))
+        assertEquals(false, s.arranged)
+        assertEquals(listOf("c1", "x1", "g1"), ids())
+
+        b.status = 200
+        s.load(api) // an Alma from before the order
+        assertNull(s.arranged)
     }
 
     @Test fun quotaAsksAgainWhilePendingAndKeepsWhatItKnows() = runBlocking {
@@ -177,14 +219,17 @@ class QuotaUsageTest {
 private class StatsBackend(vararg answers: Map<String, Any?>) : Backend {
     private var left = answers.toList()
     val asked = CopyOnWriteArrayList<String>()
+    /** The last body sent. */
+    @Volatile var sent = ""
     @Volatile var status = 200
     override val displayName = "test"
     override val isEncrypted = false
 
     override suspend fun request(method: String, path: String, headers: Map<String, String>, body: ByteArray?): HttpResponse {
         asked += "$method $path"
+        body?.let { sent = it.decodeToString() }
         val a = left.first()
-        if (left.size > 1) left = left.drop(1)
+        if (status == 200 && left.size > 1) left = left.drop(1)
         return HttpResponse(status, emptyMap(), JsonValue.wrap(if (status == 200) a else mapOf("error" to "no")).encoded())
     }
 

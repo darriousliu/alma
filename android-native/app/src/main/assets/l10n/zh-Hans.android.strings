@@ -512,6 +512,7 @@
 "New Room with @%@" = "和 @%@ 新建房间";
 "Manage" = "管理";
 "Manage Bots" = "管理机器人";
+"Arrange Accounts" = "排列账号";
 "Arrange Bots" = "排列机器人";
 "Restore Default Order" = "恢复默认顺序";
 "Couldn't save the order." = "没能保存顺序。";

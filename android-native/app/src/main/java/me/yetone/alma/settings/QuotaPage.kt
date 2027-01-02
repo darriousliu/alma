@@ -41,8 +41,10 @@ import me.yetone.alma.design.*
 import me.yetone.alma.networking.AlmaApi
 import me.yetone.alma.networking.ApiError
 import me.yetone.alma.support.ErrorText
+import me.yetone.alma.support.Haptics
 import me.yetone.alma.support.JsonValue
 import me.yetone.alma.support.L10n
+import me.yetone.alma.threads.ReorderList
 
 /** One login's windows, as the computer lists it. */
 internal data class QuotaAccount(
@@ -184,12 +186,27 @@ private fun String.lowercased() = lowercase(java.util.Locale.ROOT)
 private fun instant(iso: String?) = QuotaAccount.instant(iso)
 
 /**
- * What the computer's logins have left, and whether some are still being
- * asked. [refresh] has it ask the vendors now.
+ * What the computer's logins have left. [pending]: some are still being
+ * asked. [arranged]: they come in a person's order; null where the computer
+ * can't keep one.
  */
-internal suspend fun AlmaApi.quotas(refresh: Boolean = false): Pair<List<QuotaAccount>, Boolean> {
+internal data class Quotas(val accounts: List<QuotaAccount>, val pending: Boolean, val arranged: Boolean?)
+
+/** [refresh] has the computer ask the vendors now. */
+internal suspend fun AlmaApi.quotas(refresh: Boolean = false): Quotas {
     val r = check(if (refresh) backend.post("/api/quotas/refresh", JsonValue.Obj(emptyMap())) else backend.get("/api/quotas"))
-    return QuotaAccount.sorted(r.json?.get("accounts")?.array.orEmpty().mapNotNull(QuotaAccount::from)) to (r.json?.get("pending")?.bool ?: false)
+    val all = r.json?.get("accounts")?.array.orEmpty().mapNotNull(QuotaAccount::from)
+    val arranged = r.json?.get("arranged")?.bool
+    return Quotas(
+        if (arranged == true) all.distinctBy { it.id } else QuotaAccount.sorted(all),
+        r.json?.get("pending")?.bool ?: false,
+        arranged,
+    )
+}
+
+/** Has the computer keep this order of the logins; none is the usual one. */
+internal suspend fun AlmaApi.orderQuotas(ids: List<String>) {
+    check(backend.put("/api/quotas/order", JsonValue.Obj(mapOf("ids" to JsonValue.Arr(ids.map(JsonValue::Str))))))
 }
 
 /** What a page of the computer's figures shows. */
@@ -213,13 +230,22 @@ internal class QuotaStore(
         private set
     var pending by mutableStateOf(false)
         private set
+    var arranged by mutableStateOf<Boolean?>(null)
+        private set
+
+    /** Orders made here: an answer asked for before one of them has the
+     *  logins as they were. */
+    private var turn = 0
 
     suspend fun load(api: AlmaApi?, refresh: Boolean = false) {
         api ?: return
+        val turn = turn
         try {
-            val (list, more) = api.quotas(refresh)
-            accounts = list
-            pending = more
+            val r = api.quotas(refresh)
+            if (turn != this.turn) return
+            accounts = r.accounts
+            pending = r.pending
+            arranged = r.arranged
             state = FigureState.Ready
         } catch (e: CancellationException) {
             throw e
@@ -227,6 +253,32 @@ internal class QuotaStore(
             if (e is ApiError && (e.status == 404 || e.status == 400)) state = FigureState.Old
             else if (state != FigureState.Ready) state = FigureState.Failed(ErrorText.of(e, "Failed")) // the figures known stay
         }
+    }
+
+    /**
+     * Puts the logins in the order given, on every device: here at once, and
+     * as they were if the computer can't keep it. Returns why not. No ids:
+     * each vendor's together again.
+     */
+    suspend fun order(ids: List<String>, api: AlmaApi?): String? {
+        val before = accounts to arranged
+        val mine = ++turn
+        accounts = if (ids.isEmpty()) QuotaAccount.sorted(accounts)
+        else ids.mapNotNull { id -> accounts.firstOrNull { it.id == id } } + accounts.filter { it.id !in ids }
+        arranged = ids.isNotEmpty()
+        val why = try {
+            api?.orderQuotas(ids)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ErrorText.of(e, "Couldn't save the order.")
+        }
+        if (mine != turn) return null // another drag has its own
+        turn++
+        if (why != null) { accounts = before.first; arranged = before.second }
+        load(api)
+        return why
     }
 
     /** Asks again until the page is left: soon while the computer still
@@ -254,9 +306,18 @@ internal fun QuotaPage(
         store.follow { app.api(computer) }
     }
     val times = rememberFigureTimes()
+    var arranging by remember { mutableStateOf(false) }
+    if (arranging) QuotaOrderView(app, computer, store) { arranging = false }
     SettingsListScaffold(
         "Quota left",
-        trailing = { if (done != null) NavTextButton("Done", weight = FontWeight.SemiBold) { done() } },
+        trailing = {
+            if (store.arranged != null && store.accounts.size > 1) {
+                NavCircleButton("arrow.up.arrow.down", "Arrange Accounts") { arranging = true }
+            }
+            if (done != null) {
+                NavTextButton("Done", weight = FontWeight.SemiBold) { done() }
+            }
+        },
         back = done == null,
         onRefresh = { store.load(app.api(computer), refresh = true) },
     ) {
@@ -267,6 +328,55 @@ internal fun QuotaPage(
             IosSection(modifier = Modifier.testTag("quota.${a.id}")) { QuotaAccountRow(a, times) }
         }
     }
+}
+
+/**
+ * Arrange the logins, as the bots are (BotsOrderView): the computer keeps the
+ * order, and its sidebar and every phone show the same.
+ */
+@Composable
+internal fun QuotaOrderView(app: AppModel, computer: String?, store: QuotaStore, onDismiss: () -> Unit) {
+    val accounts = store.accounts
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    fun order(ids: List<String>) {
+        Haptics.selection()
+        errorText = null
+        app.scope.launch { errorText = store.order(ids, app.api(computer)) }
+    }
+
+    IosSheet(onDismiss = onDismiss, background = Theme.Surface.grouped, medium = true) {
+        Box(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 16.dp)) {
+            Box(Modifier.align(Alignment.Center)) { NavTitle("Arrange Accounts") }
+            Box(Modifier.align(Alignment.CenterEnd)) { NavTextButton("Done") { onDismiss() } }
+        }
+        ReorderList(
+            accounts.map { it.id to listOf(it.name, it.login).filter(String::isNotEmpty).joinToString(" · ") },
+            faceWidth = SettingsGrid.iconWidth,
+            contentPadding = PaddingValues(top = 42.dp, bottom = iosBottomInset),
+            face = { id -> accounts.firstOrNull { it.id == id }?.let { QuotaIcon(it) } },
+            after = {
+                item {
+                    errorText?.let {
+                        T(it, IosFont.footnote, Theme.Text.destructive, Modifier.padding(horizontal = SettingsGrid.pagePadX + SettingsGrid.cardPadX, vertical = 7.dp))
+                    }
+                    IosSection(modifier = Modifier.padding(top = 22.dp)) {
+                        val arranged = store.arranged == true
+                        IosRow(onClick = if (arranged) ({ order(emptyList()) }) else null, separator = false) {
+                            T("Restore Default Order", IosFont.body, if (arranged) Theme.accent else Sys.secondaryLabel)
+                        }
+                    }
+                }
+            },
+            onMove = ::order,
+        )
+    }
+}
+
+@Composable
+private fun QuotaIcon(account: QuotaAccount) {
+    if (AgentKind.of(account.vendor) != null) AgentGlyph(account.vendor, Theme.Text.primary, 20.dp)
+    else Sym("sparkle", 17.dp, Theme.Text.primary)
 }
 
 /** The page by itself, over the agents list. */
@@ -341,8 +451,7 @@ private fun QuotaAccountRow(account: QuotaAccount, times: FigureTimes) {
     ) {
         Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(SettingsGrid.iconWidth), contentAlignment = Alignment.Center) {
-                if (AgentKind.of(account.vendor) != null) AgentGlyph(account.vendor, Theme.Text.primary, 20.dp)
-                else Sym("sparkle", 17.dp, Theme.Text.primary)
+                QuotaIcon(account)
             }
             Spacer(Modifier.width(SettingsGrid.rowGapX))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SettingsGrid.subtitleGapY)) {
