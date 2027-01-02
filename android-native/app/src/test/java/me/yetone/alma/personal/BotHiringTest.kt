@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import me.yetone.alma.agents.UndoNote
 import me.yetone.alma.networking.AlmaApi
 import me.yetone.alma.networking.ApiError
@@ -97,11 +98,15 @@ class BotHiringTest {
         until("said") { notes.size == 1 }
         assertTrue("Mira" in notes[0].text)
         assertEquals("no bot is made", 1, m.bots.size)
-        notes[0].undo!!()
-        assertEquals(listOf("p1"), m.pendingProposals.map { it.id })
+        // On the model's own thread, as a tap is: the read that follows the
+        // refusal can't land in the middle of it.
+        withContext(scope.coroutineContext) {
+            notes[0].undo!!()
+            assertEquals(listOf("p1"), m.pendingProposals.map { it.id })
+        }
         until("reopened") { mac.decided == listOf("deny", "reopen") }
         m.refresh(api)
-        assertEquals(listOf("p1"), m.pendingProposals.map { it.id })
+        until("back") { m.pendingProposals.map { it.id } == listOf("p1") }
     }
 
     @Test fun aRefusalThatFailsBringsItBack() = runBlocking {
@@ -293,8 +298,8 @@ private class HiringMac(private val applicant: JsonValue) : Backend {
             "POST /api/bots/proposals/p1" -> {
                 val decision = sent?.get("decision")?.string.orEmpty()
                 val name = sent?.get("overrides")?.get("name")?.string
-                decided += listOfNotNull(decision, name).joinToString(" ")
                 waiting = decision == "reopen"
+                decided += listOfNotNull(decision, name).joinToString(" ")
                 if (decision != "approve") return ok(mapOf("proposal" to applicant))
                 val made = mapOf("id" to "mira", "slug" to "mira", "name" to (name ?: "Mira"), "enabled" to true, "dmThreadId" to "dm-mira")
                 hired = made
