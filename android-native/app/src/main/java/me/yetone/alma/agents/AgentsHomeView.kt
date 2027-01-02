@@ -1232,6 +1232,16 @@ fun AgentsHomeView(
             val icon = ws.ids.firstNotNullOfOrNull { agents?.workspaceIcons?.get(it) }
             add(MenuItem(ws.label, icon = { WorkspaceTile(icon, ws.label) }, children = workspaceMenu(ws)))
         }
+        // No row over the list to hold: what a workspace's menu does is here,
+        // for each of them (GitHub: #1845).
+        if (inTitle && current(snapshot) == null) {
+            add(
+                MenuItem("Edit Workspace", "square.stack", children = snapshot.workspaces(spaceSort, pinnedWorkspaces).map { ws ->
+                    val icon = ws.ids.firstNotNullOfOrNull { agents?.workspaceIcons?.get(it) }
+                    MenuItem(ws.label, subtitle = agents?.machine(ws, snapshot) ?: ws.machine, icon = { WorkspaceTile(icon, ws.label) }, children = workspaceMenu(ws))
+                }),
+            )
+        }
         val places = buildList {
             if (workspaceID == null && snapshot.workspaces.isNotEmpty()) {
                 add(MenuItem("All Agents · ${snapshot.panes.count { it.agent != null }}", "sparkle") { nav?.push(AgentRoute.ALL_AGENTS) })

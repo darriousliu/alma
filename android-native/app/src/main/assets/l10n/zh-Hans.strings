@@ -235,6 +235,7 @@
 "Every tab in this workspace closes, and their agents quit." = "这个工作区里的标签页都会关闭，其中的智能体也会退出。";
 "Close Workspace" = "关闭工作区";
 "Close Workspace…" = "关闭工作区…";
+"Edit Workspace" = "编辑工作区";
 "Rename Workspace" = "重命名工作区";
 "Rename…" = "重命名…";
 "Exit" = "退出";

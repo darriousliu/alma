@@ -235,6 +235,7 @@
 "Every tab in this workspace closes, and their agents quit." = "這個工作區裡的分頁都會關閉，其中的代理程式也會退出。";
 "Close Workspace" = "關閉工作區";
 "Close Workspace…" = "關閉工作區…";
+"Edit Workspace" = "編輯工作區";
 "Rename Workspace" = "重新命名工作區";
 "Rename…" = "重新命名…";
 "Exit" = "退出";

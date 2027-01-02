@@ -235,6 +235,7 @@
 "Every tab in this workspace closes, and their agents quit." = "이 워크스페이스의 모든 탭이 닫히고 에이전트가 종료돼요.";
 "Close Workspace" = "워크스페이스 닫기";
 "Close Workspace…" = "워크스페이스 닫기…";
+"Edit Workspace" = "워크스페이스 편집";
 "Rename Workspace" = "워크스페이스 이름 변경";
 "Rename…" = "이름 변경…";
 "Exit" = "나가기";
