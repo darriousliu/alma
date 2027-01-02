@@ -1,8 +1,12 @@
 package me.yetone.alma.chat
 
 import java.time.Instant
+import java.time.ZoneId
+import me.yetone.alma.agents.HerdrSnoozeFormat
+import me.yetone.alma.support.ErrorDisclosure
 import me.yetone.alma.support.JsonValue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -53,6 +57,33 @@ class CutReplyTest {
     @Test fun goesWhenTheChatGoesOn() {
         assertNull(of(asked, cut, message("b2", listOf(text("修好了")))))
         assertNull(of(asked, cut, message("u2", listOf(text("?")), role = MessageRole.User)))
+    }
+
+    /** "Reply interrupted" alone left people guessing whether to wait, change
+     *  the key or press Retry (GitHub #1816). */
+    @Test fun saysWhy() {
+        val now = Instant.parse("2027-01-02T04:30:00Z")
+        val zone = ZoneId.of("UTC")
+        fun why(vararg e: Pair<String, Any?>) =
+            CutReason.of(message("b1", listOf(text("half")), "turnEndReason" to "error", "turnError" to JsonValue.of(*e)), now, zone)
+        assertNull("from before reasons were kept", CutReason.of(cut, now, zone))
+        assertNull(why("message" to " "))
+        assertEquals(CutReason(null, "Not in your region"), why("message" to "Not in your region"))
+        assertEquals(
+            CutReason("Usage limit reached", "5-hour limit"),
+            why("message" to "5-hour limit", "statusCode" to 429, "resetAt" to "2027-01-02T04:00:00Z"),
+        )
+        val at = HerdrSnoozeFormat.target(Instant.parse("2027-01-02T07:30:00Z"), now, zone)
+        assertEquals(
+            CutReason("Usage limit reached · Resets at $at", "5-hour limit"),
+            why("message" to "5-hour limit", "code" to "usage_limit_reached", "resetAt" to "2027-01-02T07:30:00Z"),
+        )
+    }
+
+    @Test fun theWordsStayAsTheyAreUnderATitle() {
+        val words = "rate limit: 5 hours, resets 07:30"
+        assertEquals(words, ErrorDisclosure.split(words, plain = true).headline)
+        assertNotEquals(words, ErrorDisclosure.split(words).headline)
     }
 
     /** Her hourly look around finds nothing to say: the person still waits. */

@@ -501,6 +501,7 @@ private fun SideChatReading(
     }
     val hasStoppedSteers = model.stoppedUnprocessedSteerCount > 0 && !model.isGenerating
     val cut = CutReply.of(messages, model.isGenerating, model.lastError, room = false)
+    val cutReason = if (cut == null) null else remember(messages) { CutReason.of(CutReply.last(messages)) }
     val hasFooter = hasThinking || model.lastError != null || cut != null || hasStoppedSteers
 
     val gapPx = with(density) { Theme.Spacing.messageGap.toPx() }
@@ -906,7 +907,7 @@ private fun SideChatReading(
                                 delete = if (unsent) ({ model.discardUnsent() }) else null,
                             ) { app.scope.launch { model.retryLast() } }
                         }
-                        cut?.let { CutReplyRow(it, model, app) }
+                        cut?.let { CutReplyRow(it, cutReason, model, app) }
                         if (hasStoppedSteers) StoppedSteersRow(
                             count = model.stoppedUnprocessedSteerCount,
                             send = { app.scope.launch { model.regenerateFromEnd() } },

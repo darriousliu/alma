@@ -602,3 +602,13 @@
 
 /* What an applicant is for (personal/BotApplicants.kt). */
 "{position} for {project}" = "應徵 {project} {position}";
+
+/* What an error says in a line */
+"Rate limit reached — try again in a moment." = "請求太頻繁，已被限流，請稍後再試。";
+"The model provider is temporarily overloaded." = "模型服務商暫時過載。";
+"Authentication failed — check your API key." = "身分驗證失敗，請檢查 API 金鑰。";
+"Conversation exceeded the model's context limit." = "對話太長，超出了模型的上下文上限。";
+"The request timed out before the server answered." = "請求逾時，伺服器沒有回應。";
+"Could not reach the server (connection refused)." = "無法連上伺服器（連線被拒絕）。";
+"The upstream provider is temporarily unavailable." = "模型服務商暫時無法使用。";
+"Hide details" = "收起詳情";

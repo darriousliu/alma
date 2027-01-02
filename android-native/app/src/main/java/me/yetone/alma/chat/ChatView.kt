@@ -591,6 +591,7 @@ fun ChatView(
         onDispose { if (awaiting) TextPace.stopAwaiting(awaitId) }
     }
     val cut = CutReply.of(messages, model.isGenerating, model.lastError, room = botRoom != null)
+    val cutReason = if (cut == null) null else remember(messages) { CutReason.of(CutReply.last(messages)) }
     val hasError = model.lastError != null || cut != null
     val hasStoppedSteers = model.stoppedUnprocessedSteerCount > 0 && !model.isGenerating
     // The last turn needed the user's browser, and Alma's extension isn't in it.
@@ -1280,7 +1281,7 @@ fun ChatView(
                                     delete = if (unsent) ({ model.discardUnsent() }) else null,
                                 ) { app.scope.launch { model.retryLast() } }
                             }
-                            cut?.let { CutReplyRow(it, model, app) }
+                            cut?.let { CutReplyRow(it, cutReason, model, app) }
                             if (hasStoppedSteers) {
                                 StoppedSteersRow(
                                     count = model.stoppedUnprocessedSteerCount,
@@ -1840,11 +1841,21 @@ fun StoppedSteersRow(count: Int, send: () -> Unit, dismiss: () -> Unit) {
 }
 
 @Composable
-fun ErrorRow(text: String, edit: (() -> Unit)? = null, delete: (() -> Unit)? = null, action: String = "Retry", retry: (() -> Unit)?) {
+fun ErrorRow(
+    text: String,
+    /** What happened, over [text], the error's own words. */
+    title: String? = null,
+    /** The words as they are: the title says what kind of failure it was. */
+    plain: Boolean = false,
+    edit: (() -> Unit)? = null,
+    delete: (() -> Unit)? = null,
+    action: String = "Retry",
+    retry: (() -> Unit)?,
+) {
     var confirmingDelete by remember { mutableStateOf(false) }
     var detailsOpen by remember(text) { mutableStateOf(false) }
     var copied by remember(text) { mutableStateOf(false) }
-    val split = remember(text) { ErrorDisclosure.split(text) }
+    val split = remember(text, plain) { ErrorDisclosure.split(text, plain) }
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     Column(
@@ -1859,7 +1870,12 @@ fun ErrorRow(text: String, edit: (() -> Unit)? = null, delete: (() -> Unit)? = n
         ) {
             Sym("exclamationmark.circle", tint = Theme.Text.destructive)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                T(split.headline, IosFont.subheadline, Sys.secondaryLabel)
+                if (title != null) {
+                    T(title, IosFont.subheadline, Theme.Text.primary, verbatim = true)
+                    if (split.headline.isNotEmpty()) T(split.headline, IosFont.footnote, Sys.secondaryLabel)
+                } else {
+                    T(split.headline, IosFont.subheadline, Sys.secondaryLabel)
+                }
                 split.detail?.let { detail ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         T(

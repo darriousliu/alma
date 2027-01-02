@@ -12,13 +12,15 @@ object ErrorDisclosure {
 
     data class Split(val headline: String, val detail: String?)
 
-    fun split(raw: String): Split {
+    /** [plain]: the words as they are, for a row whose title already says
+     *  what kind of failure it was. */
+    fun split(raw: String, plain: Boolean = false): Split {
         val s = raw.trim()
         if (s.isEmpty()) return Split("", null)
 
         // 1. Structured JSON provider payload embedded in error text.
         val brace = s.indexOf('{')
-        if (brace >= 0) {
+        if (!plain && brace >= 0) {
             val parsed = extractJsonError(s.substring(brace))
             if (!parsed.isNullOrEmpty()) {
                 val prefix = s.substring(0, brace).trimEnd { it == ' ' || it == ':' || it == '-' }.trim()
@@ -28,7 +30,7 @@ object ErrorDisclosure {
         }
 
         // 2. Well-known HTTP / transport failures.
-        val known = knownHeadline(s)
+        val known = if (plain) null else knownHeadline(s)
         if (known != null && known != s) return Split(known, s)
 
         // 3. Multi-line trace or overly long message.
