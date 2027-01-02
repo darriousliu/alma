@@ -213,7 +213,7 @@ object ThreadGrouping {
             out.add(it)
             if (foldedAt < 0 && it.kids > 0 && isFolded(it)) foldedAt = it.depth
         }
-        return out
+        return releveled(out, items)
     }
 
     /** The desktop GTD sidebar's statuses, in its order (sidebar_gtd.go). */
