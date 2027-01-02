@@ -229,6 +229,9 @@ data class BotProposal(
     val soul: String?,
     val proposedByBotId: String?,
     val status: String,
+    val model: String? = null,
+    /** What it applies for; null for a bot another bot proposed. */
+    val application: BotApplication? = null,
 ) {
     companion object {
         fun from(j: JsonValue): BotProposal? {
@@ -245,6 +248,8 @@ data class BotProposal(
                 soul = inp["soul"]?.string ?: j["soul"]?.string,
                 proposedByBotId = j["proposedByBotId"]?.string,
                 status = j["status"]?.string ?: "pending",
+                model = (inp["model"]?.string ?: j["model"]?.string)?.takeIf { it.isNotEmpty() },
+                application = j["application"]?.let { BotApplication.from(it) },
             )
         }
     }
@@ -476,13 +481,16 @@ data class BotsOverviewPayload(
     /** Whether the bots stand in an order a person gave them. Null from a
      *  computer that can't be given one. */
     val arranged: Boolean? = null,
+    /** Null from a computer whose Alma doesn't look for open positions. */
+    val recruiting: BotRecruiting? = null,
 )
 
 data class RoomsPayload(val rooms: List<BotRoom>, val raw: JsonValue)
 
 data class BotDetailPayload(
     val bot: BotProfile,
-    val soul: String,
+    /** Null when the computer couldn't read it: never shown as an empty one. */
+    val soul: String?,
     /** The bot's own USER.md, "" when it reads the owner's; null when it
      *  can't have one (the default bot, or an older server). */
     val user: String?,
@@ -512,7 +520,7 @@ suspend fun AlmaApi.botsOverview(): BotsOverviewPayload? {
             templates = tr.json?.get("templates")?.array.orEmpty().mapNotNull { BotTemplate.from(it) }
         }
     }
-    return BotsOverviewPayload(bots, templates, proposals, JsonValue.Arr(list), j["arranged"]?.bool)
+    return BotsOverviewPayload(bots, templates, proposals, JsonValue.Arr(list), j["arranged"]?.bool, j["recruiting"]?.let { BotRecruiting.from(it) })
 }
 
 /** An answer without the list it was asked for is no empty list. */
@@ -521,7 +529,7 @@ private fun unreadableBots() = ApiError(500, L10n.tr("The computer's answer coul
 suspend fun AlmaApi.botDetail(id: String): BotDetailPayload {
     val j = check(backend.get("/api/bots/${encodeSeg(id)}")).json
     val bot = (j?.get("bot") ?: j)?.let { BotProfile.from(it) } ?: throw ApiError(500, "Bad bot payload")
-    val soul = j?.get("soul")?.string ?: ""
+    val soul = j?.get("soul")?.string
     val groups = j?.get("groups")?.array.orEmpty().mapNotNull { BotGroupMembership.from(it) }
     return BotDetailPayload(bot, soul, j?.get("user")?.string, groups)
 }
@@ -543,8 +551,10 @@ suspend fun AlmaApi.createBot(body: JsonValue): BotProfile {
     return j?.let { BotProfile.from(it) } ?: throw ApiError(500, "Bad bot payload")
 }
 
-suspend fun AlmaApi.createBotFromTemplate(templateId: String): BotProfile {
-    val j = check(backend.post("/api/bots/from-template", JsonValue.of("templateId" to templateId))).json
+/** [own]: what was filled in on the page in the place of the template's. */
+suspend fun AlmaApi.createBotFromTemplate(templateId: String, own: Map<String, JsonValue> = emptyMap()): BotProfile {
+    val body = JsonValue.Obj(own + ("templateId" to JsonValue.Str(templateId)))
+    val j = check(backend.post("/api/bots/from-template", body)).json
     return j?.let { BotProfile.from(it) } ?: throw ApiError(500, "Bad bot payload")
 }
 
@@ -589,9 +599,18 @@ suspend fun AlmaApi.openBotChat(id: String, replacing: String?): String {
     return j?.get("threadId")?.string?.takeIf { it.isNotEmpty() } ?: throw ApiError(500, "Missing threadId")
 }
 
-suspend fun AlmaApi.decideBotProposal(id: String, approve: Boolean) {
-    check(backend.post("/api/bots/proposals/${encodeSeg(id)}", JsonValue.of("decision" to if (approve) "approve" else "deny")))
+/** approve, deny, or reopen (a "not needed" taken back). Answers with the
+ *  bot that was hired. */
+suspend fun AlmaApi.decideBotProposal(id: String, decision: String, overrides: Map<String, JsonValue> = emptyMap()): BotProfile? {
+    val body = buildMap<String, JsonValue> {
+        put("decision", JsonValue.Str(decision))
+        if (overrides.isNotEmpty()) put("overrides", JsonValue.Obj(overrides))
+    }
+    return check(backend.post("/api/bots/proposals/${encodeSeg(id)}", JsonValue.Obj(body))).json?.get("bot")?.let { BotProfile.from(it) }
 }
+
+suspend fun AlmaApi.lookForPositions(): BotRecruiting? =
+    check(backend.post("/api/bot-recruiting/look", JsonValue.Obj(emptyMap()))).json?.let { BotRecruiting.from(it) }
 
 suspend fun AlmaApi.groupTargets(): GroupTargetsPayload {
     val r = backend.get("/api/groups/targets")

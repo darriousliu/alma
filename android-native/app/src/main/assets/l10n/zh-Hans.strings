@@ -2068,3 +2068,30 @@
 "Keys and Trackpad" = "键盘和触控板";
 "Hide Keys and Trackpad" = "隐藏键盘和触控板";
 "Update Alma on your computer to open several chats with a bot." = "更新电脑上的 Alma 后才能和一个机器人同时开几个对话。";
+
+/* Bots that ask for a job, and a bot's page (Personal/BotApplicants.swift, BotPage.swift). */
+"Applicants" = "应聘者";
+"Applying" = "来应聘";
+"Applying as %1$@ for %2$@" = "想应聘 %2$@ 的%1$@";
+"Applying as %@" = "想应聘%@";
+"%1$@ for %2$@" = "应聘 %2$@ %1$@";
+"%@ won't ask again" = "%@ 不会再来应聘这个岗位";
+"Couldn't look at your projects. Try again later." = "没能查看你的项目，请稍后再试。";
+"Default model" = "默认模型";
+"Group chats" = "群聊";
+"Handle" = "用户名";
+"Hire" = "录用";
+"Let bots apply" = "让机器人主动应聘";
+"Look for open positions" = "查找空缺岗位";
+"Looking…" = "正在查找…";
+"No open positions right now" = "目前没有空缺岗位";
+"Not needed" = "不需要";
+"Once a day Alma looks at what your projects need, and a bot asks to take it on" = "Alma 每天看一次各个项目缺什么人手，由合适的机器人来应聘";
+"Open positions" = "空缺岗位";
+"Optional" = "可不填";
+"Personality" = "性格";
+"Pick a model first, so Alma can look at your projects" = "先选一个模型，Alma 才能查看你的项目";
+"This file can't be read" = "无法读取这个文件";
+"What it is good at" = "它擅长什么";
+"What it will do" = "上岗后负责";
+"Bot role" = "职责";

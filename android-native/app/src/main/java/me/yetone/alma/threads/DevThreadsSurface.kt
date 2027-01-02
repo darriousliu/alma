@@ -1,6 +1,7 @@
 // ALMA_DEV_SCREEN=threads: the chat list of a made-up computer with bots, a
 // room, two projects and chats of the last days in every state, for looking
-// at the page. ALMA_DEV_LAYOUT picks its layout.
+// at the page. ALMA_DEV_LAYOUT picks its layout; ALMA_DEV_THREADS_BOTS=apply
+// has two bots applying.
 
 package me.yetone.alma.threads
 
@@ -13,6 +14,7 @@ import me.yetone.alma.chat.ComposerDrafts
 import me.yetone.alma.chat.Workspace
 import me.yetone.alma.networking.PendingApproval
 import me.yetone.alma.personal.DevBotBackend
+import me.yetone.alma.support.DevFlags
 import me.yetone.alma.support.JsonValue
 import java.time.Instant
 
@@ -60,6 +62,7 @@ internal fun DevThreadsSurface(app: AppModel) {
         val colors = mapOf("designer" to "#8b5cf6", "pm" to "#f59e0b", "tester" to "#0ea5a4")
         fun member(id: String, name: String) = mapOf("botId" to id, "slug" to id, "name" to name, "color" to colors[id])
         app.devUseBackend(DevBotBackend(
+            applying = DevFlags.env("ALMA_DEV_THREADS_BOTS") == "apply",
             rooms = listOf(mapOf(
                 "threadId" to "r1", "title" to "Release room", "mode" to "group",
                 "members" to listOf(member("designer", "Designer"), member("pm", "Product manager")),

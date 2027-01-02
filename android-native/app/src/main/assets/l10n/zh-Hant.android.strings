@@ -597,3 +597,6 @@
 "Open Card" = "開啟卡片";
 "Save to Downloads" = "存到「下載」";
 "Open in Another App" = "用其他應用程式打開";
+
+/* What an applicant is for (personal/BotApplicants.kt). */
+"{position} for {project}" = "應徵 {project} {position}";

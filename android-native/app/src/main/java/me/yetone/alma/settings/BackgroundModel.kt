@@ -187,7 +187,7 @@ internal fun BackgroundModelPicker(app: AppModel, kind: BackgroundModel) {
 }
 
 @Composable
-private fun ChoiceRow(title: String, detail: String?, chosen: Boolean, separator: Boolean, onClick: () -> Unit) {
+internal fun ChoiceRow(title: String, detail: String?, chosen: Boolean, separator: Boolean, onClick: () -> Unit) {
     IosRow(onClick = onClick, separator = separator) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             T(title, IosFont.body, Theme.Text.primary, maxLines = 2)

@@ -245,3 +245,6 @@
 "Couldn't load shared web pages" = "공유된 웹 페이지를 불러오지 못했어요";
 "Save to Downloads" = "다운로드에 저장";
 "Open in Another App" = "다른 앱에서 열기";
+
+/* What an applicant is for (personal/BotApplicants.kt). */
+"{position} for {project}" = "{project} {position}";

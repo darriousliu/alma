@@ -2773,3 +2773,30 @@
 "Leave the demo" = "데모 종료";
 "Demo" = "데모";
 "Not available in the demo." = "데모에서는 사용할 수 없어요.";
+
+/* Bots that ask for a job, and a bot's page (Personal/BotApplicants.swift, BotPage.swift). */
+"Applicants" = "지원한 봇";
+"Applying" = "지원";
+"Applying as %1$@ for %2$@" = "%2$@의 %1$@ 자리에 지원했어요";
+"Applying as %@" = "%@ 자리에 지원했어요";
+"%1$@ for %2$@" = "%2$@ %1$@";
+"%@ won't ask again" = "%@은(는) 이 자리에 다시 지원하지 않아요";
+"Couldn't look at your projects. Try again later." = "프로젝트를 살펴볼 수 없었어요. 나중에 다시 시도해 주세요.";
+"Default model" = "기본 모델";
+"Group chats" = "그룹 채팅";
+"Handle" = "핸들";
+"Hire" = "채용";
+"Let bots apply" = "봇의 지원 받기";
+"Look for open positions" = "비어 있는 자리 찾기";
+"Looking…" = "찾는 중…";
+"No open positions right now" = "지금은 비어 있는 자리가 없어요";
+"Not needed" = "필요 없음";
+"Once a day Alma looks at what your projects need, and a bot asks to take it on" = "Alma가 하루에 한 번 프로젝트에 부족한 역할을 살펴보고, 알맞은 봇이 지원해요";
+"Open positions" = "비어 있는 자리";
+"Optional" = "선택 사항";
+"Personality" = "성격";
+"Pick a model first, so Alma can look at your projects" = "Alma가 프로젝트를 살펴볼 수 있게 먼저 모델을 선택해 주세요";
+"This file can't be read" = "이 파일을 읽을 수 없어요";
+"What it is good at" = "잘하는 일";
+"What it will do" = "맡을 일";
+"Bot role" = "역할";

@@ -771,6 +771,8 @@ fun ThreadsView(app: AppModel) {
     // Bots and Rooms on top of the list.
     var botsSheet by remember { mutableStateOf<BotsSheet?>(null) }
     var botsError by remember { mutableStateOf<String?>(null) }
+    var applicant by remember { mutableStateOf<me.yetone.alma.personal.BotProposal?>(null) }
+    var botNote by remember { mutableStateOf<me.yetone.alma.agents.UndoNote?>(null) }
     val hubScope = rememberCoroutineScope()
     val hubActions = remember(app, wide, personalId) {
         fun request(id: String) { app.requestedThreadId = id }
@@ -801,6 +803,8 @@ fun ThreadsView(app: AppModel) {
             newBot = { botsSheet = BotsSheet(newBot = true) },
             newRoom = { bot -> botsSheet = BotsSheet(newRoom = true, withBot = bot?.id) },
             manage = { botsSheet = BotsSheet() },
+            openApplicant = { applicant = it },
+            refuse = { p -> app.bots.refuse(p, app.api) { botNote = it } },
             arrange = { orderingBots = true },
         )
     }
@@ -1269,8 +1273,12 @@ fun ThreadsView(app: AppModel) {
                 }
                 // Over whichever foot the list has: the search field, the
                 // phone's buttons or the picked chats' bar, all 60dp tall.
-                if (sidebar || phoneSide == SidebarSide.Alma) UndoDeleteToast(app, Modifier.align(Alignment.BottomCenter)
-                    .windowInsetsPadding(WindowInsets.ime.union(iosBottomInsets)).padding(bottom = 60.dp))
+                if (sidebar || phoneSide == SidebarSide.Alma) {
+                    val foot = Modifier.align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.ime.union(iosBottomInsets)).padding(bottom = 60.dp)
+                    UndoDeleteToast(app, foot)
+                    NoteToast(botNote, foot) { botNote = null }
+                }
                 // The navigation bar: settings, the title with its route glyph, agents and new chat.
                 // A sidebar narrower than its two glass groups side by side (a
                 // foldable's inner screen: the list is 40% of ~650dp) packs the
@@ -1416,6 +1424,9 @@ fun ThreadsView(app: AppModel) {
     desktop?.let { d -> ComputerSheet(d) { desktop = null } }
     botsSheet?.let { s ->
         me.yetone.alma.personal.BotsDirectorySheet(app, newRoom = s.newRoom, withBot = s.withBot, newBot = s.newBot) { botsSheet = null }
+    }
+    applicant?.let { p ->
+        me.yetone.alma.personal.BotApplicantSheet(app, p, onHired = { id -> app.requestedThreadId = id }, onRefused = { botNote = it }) { applicant = null }
     }
     botsError?.let { msg ->
         IosAlert("Couldn't open the chat", msg, listOf(AlertButton("OK", AlertButton.Role.Cancel)), onDismiss = { botsError = null })

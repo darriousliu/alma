@@ -2259,6 +2259,14 @@ class AppModel private constructor(
         saveInboxSetting { it.setInboxReminder(at) }
     }
 
+    /** Whether bots may apply for open positions (personal/BotApplicants.kt). */
+    fun setBotApplications(on: Boolean) {
+        settings = settings.copy(botApplications = on)
+        settingsFresh = true
+        bots.noteRecruiting(enabled = on)
+        saveInboxSetting { it.setBotApplications(on) }
+    }
+
     /** Sent one after another; only the last one's answer is taken, what was
      *  picked since would jump back. */
     private fun saveInboxSetting(send: suspend (AlmaApi) -> AppSettings) {

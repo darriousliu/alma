@@ -8,13 +8,16 @@ import me.yetone.alma.personal.BotAvatarCircle
 import me.yetone.alma.personal.BotMood
 import me.yetone.alma.personal.BotNewChat
 import me.yetone.alma.personal.BotProfile
+import me.yetone.alma.personal.BotProposal
 import me.yetone.alma.personal.BotRoom
 import me.yetone.alma.personal.BotTopics
 import me.yetone.alma.personal.MascotBadge
 import me.yetone.alma.personal.PersonalRoute
+import me.yetone.alma.personal.applyingAs
 import me.yetone.alma.personal.botMood
 import me.yetone.alma.personal.hasTopics
 import me.yetone.alma.personal.personalPast
+import me.yetone.alma.personal.position
 import me.yetone.alma.personal.topicBot
 import me.yetone.alma.personal.topicIds
 import me.yetone.alma.personal.topics
@@ -111,6 +114,8 @@ internal class BotsHubActions(
     val manage: () -> Unit,
     /** The order the bots stand in. */
     val arrange: () -> Unit,
+    val openApplicant: (BotProposal) -> Unit,
+    val refuse: (BotProposal) -> Unit,
 )
 
 /** Whether there are bots to put in order, and a computer to keep it. */
@@ -125,8 +130,12 @@ internal class AlmaFace(val threadId: String?, val open: () -> Unit, val newChat
 @Composable
 internal fun BotFaces(app: AppModel, alma: AlmaFace?, faces: List<BotsSidebar.Face>, bots: Boolean, a: BotsHubActions) {
     val online = app.status.isOnline
-    FaceStrip(remember(alma != null, faces) { listOfNotNull(if (alma != null) "alma" else null) + faces.map { it.key } }) {
+    val applicants = if (bots) app.bots.pendingProposals else emptyList()
+    FaceStrip(remember(alma != null, applicants, faces) {
+        listOfNotNull(if (alma != null) "alma" else null) + applicants.map { "applicant:${it.id}" } + faces.map { it.key }
+    }) {
         if (alma != null) item(key = "alma", contentType = "alma") { AlmaFaceButton(app, alma) }
+        for (p in applicants) item(key = "applicant:${p.id}", contentType = "applicant") { ApplicantFaceButton(p, a) }
         for (f in faces) item(key = f.key, contentType = if (f is BotsSidebar.Face.Bot) "bot" else "room") {
             when (f) {
                 is BotsSidebar.Face.Bot -> BotFaceButton(app, f.bot, a)
@@ -134,7 +143,7 @@ internal fun BotFaces(app: AppModel, alma: AlmaFace?, faces: List<BotsSidebar.Fa
             }
         }
         if (bots && online) item(key = "new", contentType = "new") {
-            FaceAdd(app.bots.pendingProposals.size, listOf(
+            FaceAdd(listOf(
                 MenuItem("New Bot", "face.smiling") { a.newBot() },
                 MenuItem("New Room", "number") { a.newRoom(null) },
                 MenuItem.Divider,
@@ -184,6 +193,22 @@ private fun BotFaceButton(app: AppModel, bot: BotProfile, a: BotsHubActions) {
         val mood = app.botMood(bot).let { if (it == BotMood.NOTIFY) BotMood.IDLE else it }
         BotAvatarCircle(avatar = bot.avatar, colorHex = bot.color, size = ChatHome.face, seed = bot.slug, mood = mood)
     }
+}
+
+/** A bot that asks for a job, in line with the ones at work: under its face
+ *  what it applies as, a tap away from its answer. */
+@Composable
+private fun ApplicantFaceButton(p: BotProposal, a: BotsHubActions) {
+    FaceButton(
+        p.position, FaceMark.Applying, picked = false, onClick = { a.openApplicant(p) },
+        spoken = "${p.name}, ${p.applyingAs}",
+        menu = { open, dismiss ->
+            IosMenu(open, dismiss, listOf(
+                MenuItem("View", "person") { a.openApplicant(p) },
+                MenuItem("Not needed", "xmark") { a.refuse(p) },
+            ), offset = faceMenuOffset)
+        },
+    ) { BotAvatarCircle(avatar = p.avatar, colorHex = p.color, size = ChatHome.face, seed = p.slug) }
 }
 
 @Composable

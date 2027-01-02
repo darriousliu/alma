@@ -3,6 +3,7 @@ package me.yetone.alma.threads
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -86,11 +87,20 @@ class UndoDelete(private val scope: CoroutineScope, private val erase: suspend (
 
 /** "Chat deleted · Undo", over the foot of a list of chats. */
 @Composable
-internal fun UndoDeleteToast(app: AppModel, modifier: Modifier = Modifier) {
-    val note = app.undoDelete.note
+internal fun UndoDeleteToast(app: AppModel, modifier: Modifier = Modifier) = NoteToast(app.undoDelete.note, modifier)
+
+/** A note over the foot of a page, with what takes it back. Given [clear] it
+ *  leaves by itself after a while. */
+@Composable
+internal fun NoteToast(note: UndoNote?, modifier: Modifier = Modifier, clear: (() -> Unit)? = null) {
     // Its words stay while it leaves.
     var shown by remember { mutableStateOf<UndoNote?>(null) }
     note?.let { shown = it }
+    if (clear != null) LaunchedEffect(note?.id) {
+        if (note == null) return@LaunchedEffect
+        delay(UndoDelete.KEEPS)
+        clear()
+    }
     AnimatedVisibility(note != null, modifier, enter = floatUpEnter(), exit = floatUpExit()) {
         shown?.let { n ->
             key(n.id) {
@@ -98,6 +108,7 @@ internal fun UndoDeleteToast(app: AppModel, modifier: Modifier = Modifier) {
                     {
                         Haptics.selection()
                         undo()
+                        clear?.invoke()
                     }
                 })
             }

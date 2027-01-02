@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.launch
+import me.yetone.alma.agents.UndoNote
 import me.yetone.alma.chat.ChatThread
 import me.yetone.alma.chat.ThreadCache
 import me.yetone.alma.networking.AlmaApi
@@ -35,6 +36,12 @@ class BotsModel(private val scope: CoroutineScope) {
     private var ordering: List<String>? = null
     var templates by mutableStateOf<List<BotTemplate>>(emptyList()); private set
     var proposals by mutableStateOf<List<BotProposal>>(emptyList()); private set
+    /** Alma's look at what the projects need; null from a computer whose
+     *  Alma predates it. */
+    var recruiting by mutableStateOf<BotRecruiting?>(null); private set
+    /** When an applicant was last answered here: a list read before it still
+     *  has them waiting. */
+    private var answeredAt = Long.MIN_VALUE
     var rooms by mutableStateOf<List<BotRoom>>(emptyList()); private set
     var groupTargets by mutableStateOf<List<GroupTarget>>(emptyList()); private set
     var groupMemberships by mutableStateOf<List<BotGroupMembership>>(emptyList()); private set
@@ -239,7 +246,10 @@ class BotsModel(private val scope: CoroutineScope) {
                 bots = ordering?.let { BotsSidebar.inOrder(overview.bots, it) } ?: overview.bots
                 if (ordering == null) arranged = overview.arranged
                 templates = overview.templates
-                proposals = overview.proposals
+                if (started >= answeredAt) {
+                    proposals = overview.proposals
+                    recruiting = overview.recruiting
+                }
                 val fetchedRooms = read { roomsReq.await() }
                 listFailure = failure
                 if (generation != this@BotsModel.generation) return@supervisorScope
@@ -363,9 +373,108 @@ class BotsModel(private val scope: CoroutineScope) {
         cache?.saveBots(copy)
     }
 
+    // Applicants (BotApplicants.kt)
+
+    /** The applicant was answered: it leaves at once. Returns the list as it
+     *  was, for [putBack]. */
+    fun dropProposal(id: String): List<BotProposal> {
+        val before = proposals
+        proposals = before.filter { it.id != id }
+        answeredAt = System.nanoTime()
+        return before
+    }
+
+    /** The answer never reached the computer: the applicant is where it was. */
+    fun putBack(id: String, before: List<BotProposal>) {
+        val i = before.indexOfFirst { it.id == id }
+        if (i < 0 || proposals.any { it.id == id }) return
+        proposals = proposals.toMutableList().apply { add(minOf(i, size), before[i]) }
+        answeredAt = System.nanoTime()
+    }
+
+    /** A bot the computer just answered with, made or changed: in the list at
+     *  once, before the next read brings it. */
+    fun put(bot: BotProfile) {
+        bots = if (bots.any { it.id == bot.id }) bots.map { if (it.id == bot.id) bot else it } else bots + bot
+    }
+
+    /** The look asked for has begun, before the computer's list says so. */
+    fun noteLook(status: BotRecruiting?) {
+        recruiting = status ?: return
+        answeredAt = System.nanoTime()
+    }
+
+    /** The switch, here at once. */
+    fun noteRecruiting(enabled: Boolean) {
+        recruiting = recruiting?.copy(enabled = enabled) ?: return
+        answeredAt = System.nanoTime()
+    }
+
+    /** Hired: the bot is made, and its chat is where it has said hello.
+     *  Returns that chat. */
+    suspend fun hire(p: BotProposal, overrides: Map<String, JsonValue>, api: AlmaApi): String? {
+        val made = api.decideBotProposal(p.id, "approve", overrides)
+        dropProposal(p.id)
+        if (made != null) put(made)
+        scheduleRefresh(api)
+        made ?: return null
+        return made.dmThreadId ?: try {
+            api.openBotDM(made.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** Not needed: gone at once, with a moment to take it back. An answer
+     *  that doesn't reach the computer brings the applicant back, and says so. */
+    fun refuse(p: BotProposal, api: AlmaApi?, said: (UndoNote) -> Unit) {
+        api ?: return
+        val before = dropProposal(p.id)
+        fun told(e: Throwable) = said(UndoNote(ErrorText.of(e, "Couldn't save"), null))
+        scope.launch {
+            try {
+                api.decideBotProposal(p.id, "deny")
+                // A computer that predates the look can't take it back.
+                val undo: (() -> Unit)? = if (recruiting == null) null else {
+                    {
+                        putBack(p.id, before)
+                        scope.launch {
+                            try {
+                                api.decideBotProposal(p.id, "reopen")
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Throwable) {
+                                dropProposal(p.id)
+                                told(e)
+                            }
+                            scheduleRefresh(api)
+                        }
+                    }
+                }
+                said(UndoNote(L10n.tr("%@ won't ask again").replace("%@", p.name), undo))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                putBack(p.id, before)
+                told(e)
+            }
+            scheduleRefresh(api)
+        }
+    }
+
     /** Tests: bots as a refresh would have read them. */
-    internal fun devSeedBots(bots: List<BotProfile>) {
+    internal fun devSeedBots(
+        bots: List<BotProfile>,
+        templates: List<BotTemplate> = emptyList(),
+        proposals: List<BotProposal> = emptyList(),
+        recruiting: BotRecruiting? = null,
+    ) {
         this.bots = bots
+        this.templates = templates
+        this.proposals = proposals
+        this.recruiting = recruiting
         loaded = true
     }
 
@@ -392,6 +501,8 @@ class BotsModel(private val scope: CoroutineScope) {
         ordering = null
         templates = emptyList()
         proposals = emptyList()
+        recruiting = null
+        answeredAt = Long.MIN_VALUE
         rooms = emptyList()
         groupTargets = emptyList()
         groupMemberships = emptyList()

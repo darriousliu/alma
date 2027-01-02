@@ -100,6 +100,8 @@ internal object SymIcons {
     val CursorArrow: ImageVector by lazy { icon("cursorarrow") { s("M7 3.2L7 18.7L10.6 15.4L13.1 20.8L15.3 19.8L12.9 14.6L17.8 14.4Z") } }
     /** SF `hand.point.up.left`: a hand, its index finger raised (Lucide `pointer`). */
     val HandPointUp: ImageVector by lazy { icon("hand.point.up.left") { s("M22 14A8 8 0 0 1 14 22M18 11L18 10A2 2 0 0 0 14 10M14 10L14 9A2 2 0 0 0 10 9L10 10M10 9.5L10 4A2 2 0 0 0 6 4L6 14M18 11A2 2 0 1 1 22 11L22 14A8 8 0 0 1 14 22L12 22C9.2 22 7.5 21.14 6.01 19.66L2.41 16.06A2 2 0 0 1 5.24 13.24L7 15") } }
+    /** SF `hand.wave.fill`: an open hand, solid (small, on a mark). */
+    val HandWaveFill: ImageVector by lazy { icon("hand.wave.fill") { f("M6.4 14L6.4 6.5A1.5 1.5 0 0 1 9.4 6.5L9.4 12.2L10.3 12.2L10.3 4.1A1.5 1.5 0 0 1 13.3 4.1L13.3 12.2L14.2 12.2L14.2 5.5A1.5 1.5 0 0 1 17.2 5.5L17.2 12.2L18.1 12.2L18.1 8.5A1.5 1.5 0 0 1 21.1 8.5L21.1 14.5A7.5 7.5 0 0 1 13.6 22L12 22C9.2 22 7.5 21.1 6 19.6L2.6 16.2A1.6 1.6 0 0 1 4.9 13.9L6.4 15.3Z") } }
     /** SF `timer`: a dial with its crown and one hand. */
     val Timer: ImageVector by lazy { icon("timer") { s("M10 2L14 2M12 14L15 11M4 14A8 8 0 1 0 20 14A8 8 0 1 0 4 14Z") } }
     /** SF `alarm`: a clock with its two bells and feet. */

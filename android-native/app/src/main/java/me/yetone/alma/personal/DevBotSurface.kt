@@ -2,7 +2,9 @@
 // needed: ALMA_DEV_SCREEN=botdetail opens Writer's page in Bots & Rooms;
 // ALMA_DEV_BOT picks another bot ("alma"; "dev", which runs on Claude Code;
 // "list", the bots themselves), ALMA_DEV_BOT_PAGE pushes one of
-// its pages on top ("routine:r2", "routine:new", "memory", "note:2026-12-19").
+// its pages on top ("routine:r2", "routine:new", "memory", "note:2026-12-19",
+// "soul", "kept", "routines", "chats"). ALMA_DEV_BOT=new is the form of a new
+// bot, ALMA_DEV_APPLICANT=p1|p2 the sheet of one that applies.
 
 package me.yetone.alma.personal
 
@@ -11,7 +13,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import me.yetone.alma.app.AppModel
 import me.yetone.alma.design.Theme
@@ -35,16 +41,20 @@ internal fun DevBotSurface(app: AppModel) {
             JsonValue.parse("""{"providerId":"cc","providerType":"acp","providerName":"Claude Code (ACP)","id":"opus","name":"Opus 5.6"}"""),
         ).mapNotNull { me.yetone.alma.chat.ModelInfo.from(it) }
         app.devSeedModels(models, models.first().id, "high")
-        app.devUseBackend(DevBotBackend(more = listOf(mapOf("id" to "dev", "slug" to "dev", "name" to "Developer", "description" to "Fixes what breaks.", "model" to "cc:opus", "enabled" to true))))
+        app.devUseBackend(DevBotBackend(applying = true, more = listOf(mapOf("id" to "dev", "slug" to "dev", "name" to "Developer", "description" to "Fixes what breaks.", "model" to "cc:opus", "enabled" to true))))
         val bot = DevFlags.env("ALMA_DEV_BOT") ?: "writer"
         val page = DevFlags.env("ALMA_DEV_BOT_PAGE")
-        if (bot == "list") emptyList() else listOfNotNull(
+        if (bot == "list") emptyList() else if (bot == "new") listOf(BotsNavPage.NEW_BOT) else listOfNotNull(
             "bot:$bot",
             when {
                 page == null -> null
                 page.startsWith("routine:") -> BotLifePage.routine(bot, page.removePrefix("routine:"))
                 page == "memory" -> BotLifePage.memory(bot)
                 page.startsWith("note:") -> BotLifePage.note(bot, page.removePrefix("note:"))
+                page == "soul" -> BotSubPage.soul(bot)
+                page == "kept" -> BotSubPage.memory(bot)
+                page == "routines" -> BotSubPage.routines(bot)
+                page == "chats" -> BotSubPage.chats(bot)
                 else -> null
             },
         )
@@ -52,10 +62,22 @@ internal fun DevBotSurface(app: AppModel) {
     Box(Modifier.fillMaxSize().background(Theme.Surface.grouped).statusBarsPadding()) {
         BotsDirectoryPage(app, initialPath = path) {}
     }
+    var applicant by remember { mutableStateOf<BotProposal?>(null) }
+    LaunchedEffect(Unit) {
+        val id = DevFlags.env("ALMA_DEV_APPLICANT") ?: return@LaunchedEffect
+        app.bots.refresh(app.api)
+        applicant = app.bots.pendingProposals.firstOrNull { it.id == id }
+    }
+    applicant?.let { BotApplicantSheet(app, it, onHired = {}, onRefused = {}) { applicant = null } }
 }
 
-/** A computer that knows two bots, their routines and their memory. */
-internal class DevBotBackend(private val rooms: List<Any> = emptyList(), private val more: List<Any> = emptyList()) : Backend {
+/** A computer that knows two bots, their routines and their memory, and two
+ *  more that would like to join. */
+internal class DevBotBackend(
+    private val rooms: List<Any> = emptyList(),
+    private val more: List<Any> = emptyList(),
+    private val applying: Boolean = false,
+) : Backend {
     override val displayName = "Studio"
     override val isEncrypted = false
 
@@ -113,6 +135,52 @@ internal class DevBotBackend(private val rooms: List<Any> = emptyList(), private
         "people" to listOf(mapOf("name" to "Ada", "path" to "people/ada.md"), mapOf("name" to "Bo", "path" to "people/bo.md"), mapOf("name" to "Lin", "path" to "people/lin.md")),
     )
 
+    private val applicants = listOf(
+        mapOf(
+            "id" to "p1", "slug" to "mira", "name" to "Mira", "status" to "pending", "avatar" to "f:cloud:happy", "color" to "#8b5cf6",
+            "description" to "Designs Magpie's screens, icons and motion",
+            "reason" to "In the last two weeks eleven of your Magpie chats were about spacing, icons and how the settings window should feel. I would take those on, so you can hand me a screenshot and get a finished screen back.",
+            "application" to mapOf(
+                "project" to "Magpie", "role" to "designer", "title" to "Designer",
+                "duties" to listOf("Draw new screens and fix the ones that feel off", "Keep colours, spacing and icons the same everywhere", "Check every release on a small and a large window"),
+            ),
+        ),
+        mapOf(
+            "id" to "p2", "slug" to "otto", "name" to "Otto", "status" to "pending", "avatar" to "f:hex:focus", "color" to "#0ea5e9",
+            "description" to "Ships releases and watches the servers",
+            "reason" to "You ran Magpie's release steps by hand nine times this month.",
+            "application" to mapOf(
+                "project" to "Magpie", "role" to "devops", "title" to "DevOps engineer",
+                "duties" to listOf("Run each release and check what went out", "Watch the servers and tell you when one is down"),
+            ),
+        ),
+    )
+    private val templates = listOf(
+        listOf("t1", "Developer", "Writes, fixes and reviews code", "f:hex:focus", "#3b82f6"),
+        listOf("t2", "Designer", "Designs screens, icons and motion", "f:cloud:happy", "#8b5cf6"),
+        listOf("t3", "Product manager", "Turns wishes into plans and checks they are met", "f:orb:keen", "#f59e0b"),
+        listOf("t4", "Writer", "Drafts, edits and translates", "f:egg:calm", "#ec4899"),
+        listOf("t5", "Researcher", "Finds sources and sums them up", "f:shield:curio", "#10b981"),
+    ).map { (id, name, summary, avatar, color) -> mapOf("id" to id, "name" to name, "summary" to summary, "avatar" to avatar, "color" to color) }
+    private val refused = java.util.concurrent.CopyOnWriteArraySet<String>()
+    private val hired = java.util.concurrent.CopyOnWriteArrayList<Map<String, Any?>>()
+
+    private fun decide(id: String, sent: JsonValue?): HttpResponse {
+        val who = applicants.firstOrNull { it["id"] == id } ?: return missing()
+        when (sent?.get("decision")?.string) {
+            "reopen" -> refused -= id
+            "approve" -> {
+                refused += id
+                val made = who.filterKeys { it in setOf("slug", "avatar", "color", "description") } +
+                    mapOf("id" to who["slug"], "name" to (sent["overrides"]?.get("name")?.string ?: who["name"]), "enabled" to true, "dmThreadId" to "t-${who["slug"]}")
+                hired += made
+                return ok(mapOf("proposal" to who, "bot" to made))
+            }
+            else -> refused += id
+        }
+        return ok(mapOf("proposal" to who))
+    }
+
     private fun ok(v: Any?) = HttpResponse(200, mapOf("content-type" to "application/json"), JsonValue.wrap(v).encoded())
     private fun missing() = HttpResponse(404, mapOf("content-type" to "application/json"), JsonValue.of("error" to "not found").encoded())
 
@@ -120,7 +188,14 @@ internal class DevBotBackend(private val rooms: List<Any> = emptyList(), private
         val p = path.substringBefore('?')
         val sent = body?.let { JsonValue.parse(it.toString(Charsets.UTF_8)) }
         return when {
-            p == "/api/bots" -> ok(mapOf("bots" to listOf(bot("alma"), bot("writer")) + more, "proposals" to emptyList<Any>(), "templates" to emptyList<Any>()))
+            p == "/api/bots" -> ok(mapOf(
+                "bots" to listOf(bot("alma"), bot("writer")) + more + hired,
+                "proposals" to if (applying) applicants.filter { it["id"] !in refused } else emptyList(),
+                "templates" to if (applying) templates else emptyList(),
+            ) + if (applying) mapOf("recruiting" to mapOf("enabled" to true, "looking" to false, "outcome" to "applied")) else emptyMap())
+            p == "/api/bot-recruiting/look" -> ok(mapOf("enabled" to true, "looking" to false, "outcome" to "none"))
+            p.startsWith("/api/bots/proposals/") -> decide(p.substringAfterLast('/'), sent)
+            p == "/api/bots/templates" -> ok(mapOf("templates" to emptyList<Any>(), "roles" to emptyList<Any>(), "collections" to emptyList<Any>()))
             p == "/api/rooms" -> ok(mapOf("rooms" to rooms))
             p == "/api/groups/targets" -> ok(mapOf("targets" to emptyList<Any>(), "memberships" to emptyList<Any>()))
             p.startsWith("/api/bots/") -> {

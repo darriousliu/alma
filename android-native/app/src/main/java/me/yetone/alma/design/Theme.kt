@@ -49,6 +49,8 @@ object Theme {
         val primary: Color @Composable @ReadOnlyComposable get() = P.primary.value
         val primaryForeground: Color @Composable @ReadOnlyComposable get() = P.primaryForeground.value
         val secondary: Color @Composable @ReadOnlyComposable get() = P.secondary.value
+        val pillHover: Color @Composable @ReadOnlyComposable get() = P.pillHover.value
+        val foreground2: Color @Composable @ReadOnlyComposable get() = P.fg2.value
         val muted: Color @Composable @ReadOnlyComposable get() = P.muted.value
         val mutedForeground: Color @Composable @ReadOnlyComposable get() = P.mutedForeground.value
         val border: Color @Composable @ReadOnlyComposable get() = P.border.value

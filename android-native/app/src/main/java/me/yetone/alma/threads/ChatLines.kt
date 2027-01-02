@@ -11,7 +11,12 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** What something folded, or a face, holds for you. */
-internal enum class FaceMark { Waiting, Unread, Working }
+internal enum class FaceMark {
+    Waiting, Unread, Working,
+
+    /** A bot that asks for a job. */
+    Applying,
+}
 
 @Immutable
 internal sealed interface ChatLine {

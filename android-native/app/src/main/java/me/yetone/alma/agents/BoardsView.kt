@@ -1909,7 +1909,7 @@ internal fun AdvancedSection(open: Boolean, toggle: () -> Unit, title: String = 
     IosSection {
         IosRow(onClick = toggle, separator = open) {
             T(title, IosFont.body, Theme.Text.primary, Modifier.weight(1f))
-            Sym("chevron.right", IosFont.footnote.semibold, Sys.tertiaryLabel, Modifier.graphicsLayer { rotationZ = turn })
+            DisclosureChevron(Modifier.graphicsLayer { rotationZ = turn })
         }
         AnimatedVisibility(
             open,

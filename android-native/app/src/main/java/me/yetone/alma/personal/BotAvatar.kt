@@ -452,6 +452,8 @@ internal fun BotAvatarPicker(
     color: String,
     onColorChange: (String) -> Unit,
     seed: String,
+    /** False where the page shows the face itself, larger. */
+    preview: Boolean = true,
 ) {
     val dark = LocalDark.current
     val initialSpec = remember(seed) { BotAvatarSpec.resolve(avatar, seed) }
@@ -540,7 +542,7 @@ internal fun BotAvatarPicker(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
+            if (preview) Box(
                 Modifier
                     .size(56.dp)
                     .clip(RoundedCornerShape(14.dp))

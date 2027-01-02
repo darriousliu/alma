@@ -44,6 +44,7 @@ fun symbol(name: String): ImageVector = when (name) {
     "plus" -> SymIcons.Plus
     "number" -> SymIcons.Hash
     "face.smiling" -> SymIcons.Smile
+    "hand.wave.fill" -> SymIcons.HandWaveFill
     "plus.square" -> SymIcons.SquarePlus
     "minus" -> SymIcons.Minus
     "pencil" -> SymIcons.Pencil

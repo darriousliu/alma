@@ -43,6 +43,7 @@ import me.yetone.alma.app.AppModel
 import me.yetone.alma.chat.effortLabel
 import me.yetone.alma.design.*
 import me.yetone.alma.markdown.MarkdownText
+import me.yetone.alma.support.AutoSave
 import me.yetone.alma.support.ErrorText
 import me.yetone.alma.support.JsonValue
 import me.yetone.alma.support.Haptics
@@ -92,7 +93,7 @@ internal fun BotRoutinesSection(app: AppModel, bot: BotProfile, channels: List<B
     val scope = rememberCoroutineScope()
     LaunchedEffect(bot.id, app.api) { model.loadRoutines(app.api) }
 
-    IosSection(header = "Routines", footer = if (!model.routinesSupported) "Update Alma on your computer to give this bot routines." else null) {
+    IosSection(footer = if (!model.routinesSupported) "Update Alma on your computer to give this bot routines." else null) {
         if (!model.routinesLoaded) {
             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Spinner() }
             return@IosSection
@@ -185,7 +186,7 @@ internal fun BotMemorySection(app: AppModel, bot: BotProfile, onOpen: (String) -
         searching = false
     }
 
-    IosSection(header = "Memory") {
+    IosSection {
         if (!model.memoryLoaded) {
             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Spinner() }
             return@IosSection
@@ -639,63 +640,21 @@ private fun pickDateTime(context: android.content.Context, initial: Instant, don
 @Composable
 private fun BotMemoryEditorPage(app: AppModel, botId: String, onBack: () -> Unit) {
     val model = remember(botId) { app.bots.detail(botId) }
-    val saved = model.memory?.memory ?: ""
-    var text by remember(botId) { mutableStateOf(saved) }
-    var busy by remember { mutableStateOf(false) }
-    var errorText by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(botId) {
-        if (model.memory == null) {
-            model.loadMemory(app.api)
-            text = model.memory?.memory ?: ""
+    val text = remember(botId) { AutoSave("", scope = app.scope) }
+    LaunchedEffect(app.api) {
+        val api = app.api ?: return@LaunchedEffect
+        text.send = { value, _ ->
+            model.saveMemory(value, api)
+            model.memory?.memory
         }
+        if (model.memory == null) model.loadMemory(api)
     }
-
-    Box(Modifier.fillMaxSize().background(Theme.Surface.grouped)) {
-        Column(
-            Modifier.fillMaxSize().glassSource().verticalScroll(rememberScrollState())
-                .padding(top = 66.dp, bottom = 24.dp).iosBottomSafeArea(),
-        ) {
-            errorText?.let { T(it, IosFont.footnote, Theme.Text.destructive, Modifier.padding(horizontal = 24.dp, vertical = 6.dp)) }
-            IosSection(footer = model.memory?.memoryPath?.takeIf { it.isNotEmpty() }) {
-                Box(Modifier.fillMaxWidth().heightIn(min = 360.dp).padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    if (text.isEmpty()) T("Things this bot should always remember.", IosFont.footnote.copy(fontFamily = FontFamily.Monospace), Sys.tertiaryLabel)
-                    BasicTextField(
-                        text, { text = it }, Modifier.fillMaxWidth(),
-                        textStyle = IosFont.footnote.copy(fontFamily = FontFamily.Monospace, color = Theme.Text.primary),
-                        cursorBrush = SolidColor(Theme.accent),
-                    )
-                }
-            }
-        }
-        NavBar(
-            title = { NavTitle("MEMORY.md") },
-            modifier = Modifier.consumeWindowInsets(WindowInsets.statusBars),
-            scrollEdge = Theme.Surface.grouped,
-            inSheet = true,
-            leading = { NavCircleButton("chevron.left", "Back") { onBack() } },
-            trailing = {
-                NavTextButton("Save", prominent = true, enabled = text != saved && !busy && app.status.isOnline) {
-                    val api = app.api ?: return@NavTextButton
-                    busy = true
-                    errorText = null
-                    scope.launch {
-                        try {
-                            model.saveMemory(text, api)
-                            Haptics.notify(Haptics.Notify.Success)
-                            onBack()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Throwable) {
-                            errorText = ErrorText.of(e, "Couldn't save memory.")
-                        } finally {
-                            busy = false
-                        }
-                    }
-                }
-            },
-        )
-    }
+    val memory = model.memory?.memory
+    LaunchedEffect(memory) { if (memory != null) text.read(memory) }
+    BotTextPage(
+        "MEMORY.md", text, "Things this bot should always remember.",
+        unread = if (model.memory == null) model.error else null, retry = { model.loadMemory(app.api) }, onBack,
+    )
 }
 
 @Composable
