@@ -1255,7 +1255,7 @@ private fun AgentChatView(
         }
         while (true) {
             val screen = try { agents.screen(pane, ansi = false) } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
-            if (screen != null) screenAsks = PendingPrompt.screenAsks(screen)
+            if (screen != null) screenAsks = PendingPrompt.screenAsks(screen, codex = pane.agent == "codex")
             delay(1500)
         }
     }

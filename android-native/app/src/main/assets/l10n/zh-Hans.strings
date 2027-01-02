@@ -355,6 +355,11 @@
 "New Workspace" = "新建工作区";
 "Next" = "下次";
 "Next question" = "下一题";
+"Show more events" = "显示更多事件";
+"Trust all" = "全部信任";
+"Trust this hook" = "信任此钩子";
+"Don't trust" = "不信任";
+"Show the next one" = "看下一个";
 "No Simulators" = "没有模拟器";
 "No Subagents" = "没有子 Agent";
 "No Windows" = "没有窗口";

@@ -356,6 +356,11 @@
 "New Workspace" = "새 워크스페이스";
 "Next" = "다음";
 "Next question" = "다음 질문";
+"Show more events" = "이벤트 더 보기";
+"Trust all" = "모두 신뢰";
+"Trust this hook" = "이 hook 신뢰";
+"Don't trust" = "신뢰 안 함";
+"Show the next one" = "다음 항목 보기";
 "No Simulators" = "시뮬레이터 없음";
 "No Subagents" = "Subagent 없음";
 "No Windows" = "창 없음";

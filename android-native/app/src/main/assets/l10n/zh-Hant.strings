@@ -355,6 +355,11 @@
 "New Workspace" = "新增工作區";
 "Next" = "下次";
 "Next question" = "下一題";
+"Show more events" = "顯示更多事件";
+"Trust all" = "全部信任";
+"Trust this hook" = "信任此鉤子";
+"Don't trust" = "不信任";
+"Show the next one" = "看下一個";
 "No Simulators" = "沒有模擬器";
 "No Subagents" = "沒有子 Agent";
 "No Windows" = "沒有視窗";

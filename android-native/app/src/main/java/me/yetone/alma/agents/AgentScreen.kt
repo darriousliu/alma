@@ -909,6 +909,7 @@ data class PendingPrompt(
             ompApproval(whole)?.let { return it }
             DimPrompt.read(whole)?.let { return it }
             ompSwitchSheet(whole)?.let { return it }
+            CodexHooks.read(whole)?.let { return it }
             val off = maxOf(0, whole.size - 40)
             var raw = whole.subList(off, whole.size)
             // A panel beside the prompt (Claude Code's diff view) shares its rows:
@@ -1432,8 +1433,12 @@ data class PendingPrompt(
 
         /** The screen ends in a choice the banner can answer, one the agent
          *  doesn't report itself blocked on (pi's /model, Claude Code's own
-         *  dialogs). */
-        fun screenAsks(plain: String): Boolean = screenDialog(plain) && parse(plain) != null
+         *  dialogs). [codex]: the screen is Codex's, whose own panels mostly
+         *  only tell. */
+        fun screenAsks(plain: String, codex: Boolean = false): Boolean {
+            val p = if (screenDialog(plain)) parse(plain) else null
+            return p != null && (!codex || CodexPanel.asks(plain, p))
+        }
 
         private fun isRule(t: String) = codePointLen(t) >= 3 && allIn(t, "─━═")
 
