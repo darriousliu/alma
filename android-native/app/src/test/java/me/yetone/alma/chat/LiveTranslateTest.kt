@@ -236,8 +236,12 @@ class LiveTranslateTest {
 
     @Test
     fun languageLists() {
-        assertEquals(listOf("auto", "en", "zh-Hans", "zh-Hant", "ja", "ko", "es", "fr", "de"), LiveLang.sources.map { it.code })
-        assertEquals(setOf("zh-Hans", "zh-Hant", "ja", "ko", "en", "fr", "de", "es"), LiveLang.targets.map { it.code }.toSet())
+        assertEquals(listOf("auto", "en", "zh-Hans", "zh-Hant", "ja", "ko", "es", "fr", "de", "ru", "vi", "tr"), LiveLang.sources.map { it.code })
+        assertEquals(setOf("zh-Hans", "zh-Hant", "ja", "ko", "en", "fr", "de", "es", "ru", "vi", "tr"), LiveLang.targets.map { it.code }.toSet())
+        // Never picked: the phone's own language (GitHub: #1805).
+        for ((tag, want) in listOf("ru-RU" to "ru", "vi-VN" to "vi", "zh-Hans-CN" to "zh-Hans", "zh-TW" to "zh-Hant", "zh-Hant-HK" to "zh-Hant", "en-GB" to "en", "pt-BR" to "en", "" to "en")) {
+            assertEquals(tag, want, LiveLang.own(tag))
+        }
         assertEquals("日本語", LiveLang.name("ja"))
     }
 

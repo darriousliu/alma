@@ -247,13 +247,22 @@ data class LiveLang(val code: String, val name: String) {
         val targets = listOf(
             LiveLang("zh-Hans", "简体中文"), LiveLang("zh-Hant", "繁體中文"), LiveLang("ja", "日本語"),
             LiveLang("ko", "한국어"), LiveLang("en", "English"), LiveLang("fr", "Français"),
-            LiveLang("de", "Deutsch"), LiveLang("es", "Español"),
+            LiveLang("de", "Deutsch"), LiveLang("es", "Español"), LiveLang("ru", "Русский"),
+            LiveLang("vi", "Tiếng Việt"), LiveLang("tr", "Türkçe"),
         )
         val sources: List<LiveLang> get() = listOf(LiveLang(AUTO, me.yetone.alma.support.L10n.tr("Auto-detect"))) + listOf(
             LiveLang("en", "English"), LiveLang("zh-Hans", "简体中文"), LiveLang("zh-Hant", "繁體中文"),
             LiveLang("ja", "日本語"), LiveLang("ko", "한국어"), LiveLang("es", "Español"),
-            LiveLang("fr", "Français"), LiveLang("de", "Deutsch"),
+            LiveLang("fr", "Français"), LiveLang("de", "Deutsch"), LiveLang("ru", "Русский"),
+            LiveLang("vi", "Tiếng Việt"), LiveLang("tr", "Türkçe"),
         )
+
+        /** The phone's language as a target, English where there is no such one. */
+        fun own(tag: String): String {
+            val l = java.util.Locale.forLanguageTag(tag)
+            if (l.language == "zh") return if (l.script == "Hant" || l.script.isEmpty() && l.country in setOf("TW", "HK", "MO")) "zh-Hant" else "zh-Hans"
+            return targets.firstOrNull { it.code == l.language }?.code ?: "en"
+        }
 
         /** The source is the target: nothing to translate, the feature is off. */
         fun same(source: String, target: String) = source != AUTO && source == target
@@ -307,8 +316,18 @@ object LiveTranslator {
      */
     var source by sharedStateOf(runCatching { Defaults.string(SOURCE_KEY) }.getOrNull() ?: LiveLang.AUTO)
         private set
-    var target by sharedStateOf(runCatching { Defaults.string(TARGET_KEY) }.getOrNull() ?: LiveLang.DEFAULT_TARGET)
+    var target by sharedStateOf(runCatching { firstTarget() }.getOrDefault(LiveLang.DEFAULT_TARGET))
         private set
+
+    /**
+     * Never picked: the phone's language, kept from here on. Whoever already
+     * reads translations got 简体中文 until now and keeps it.
+     */
+    private fun firstTarget(): String = Defaults.string(TARGET_KEY) ?: run {
+        val tag = androidx.core.os.LocaleListCompat.getAdjustedDefault()[0]?.toLanguageTag().orEmpty()
+        (if (mode == LiveMode.Original) LiveLang.own(tag) else LiveLang.DEFAULT_TARGET).also { Defaults.set(TARGET_KEY, it) }
+    }
+
     /** The model the computer translates with; null until it says. */
     var model by sharedStateOf<LiveModelInfo?>(null)
         private set

@@ -25,6 +25,16 @@ class LiveTranslateLangTest {
         "La prueba falla porque el menú no está listo para los usuarios." to "es",
         "Le test échoue parce que le menu ne est pas prêt pour les clics." to "fr",
         "Der Test schlägt fehl, weil das Menü noch nicht bereit ist und die Animation läuft." to "de",
+        // Russian, Vietnamese and Turkish (GitHub: #1805)
+        "Я нашёл причину мерцания: это сброс состояния." to "ru",
+        "Перенёс activity recorder в `server-go` и обновил tests." to "ru",
+        "The Russian word Привет is on the page." to "en",
+        "Tôi đã sửa lỗi nhấp nháy trong phần phát lại." to "vi",
+        "Kế hoạch" to "vi",
+        "Test başarısız oluyor çünkü menü henüz hazır değil." to "tr",
+        "Menü hazır olmadan önce test ayarlara dokunuyor." to "tr",
+        "Bu sorun için daha çok bilgi yok." to "tr",
+        "The name Erdoğan is on the page." to "en",
         // Nothing to translate: code, commands, URLs, paths, identifiers, errors
         "```ts\nif (!generating) onTurnDone(threadId);\n```" to "none",
         "`pnpm exec vitest run src/lib/threadStateLedger.test.ts`" to "none",
@@ -49,7 +59,7 @@ class LiveTranslateLangTest {
         val wrong = cases.filter { (block, want) -> LiveLangDetect.detect(block) != want }
             .map { (block, want) -> "$block → ${LiveLangDetect.detect(block)}, want $want" }
         assertEquals(wrong.joinToString("\n"), 0, wrong.size)
-        assertEquals(30, cases.size)
+        assertEquals(39, cases.size)
     }
 
     @Test

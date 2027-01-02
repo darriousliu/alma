@@ -35,6 +35,7 @@ object LiveLangDetect {
         "es" to "el la los las y o de del que en es son un una por para con no se lo su al como más pero".split(" ").toSet(),
         "fr" to "le la les et ou de des du que en est sont un une pour avec ne pas se ce qui dans au aux sur mais".split(" ").toSet(),
         "de" to "der die das und oder zu ist sind ein eine nicht mit von den dem des auf für auch sich es im aber wenn".split(" ").toSet(),
+        "tr" to "ve bir bu için ile gibi daha çok olarak olan değil yok mı kadar sonra ise".split(" ").toSet(),
     )
 
     // JavaScript's \s (WhiteSpace and LineTerminator).
@@ -98,8 +99,8 @@ object LiveLangDetect {
 
     /**
      * The language of one block, by counting characters per Unicode script:
-     * "zh", "zh-Hans", "zh-Hant", "ja", "ko", "en", "es", "fr", "de", or
-     * [NONE]. "zh" is Chinese with nothing that tells Simplified from
+     * "zh", "zh-Hans", "zh-Hant", "ja", "ko", "en", "es", "fr", "de", "ru",
+     * "vi", "tr", or [NONE]. "zh" is Chinese with nothing that tells Simplified from
      * Traditional.
      */
     fun detect(block: String): String {
@@ -112,6 +113,7 @@ object LiveLangDetect {
 
         val prose = proseOf(text)
         var han = 0; var kana = 0; var hangul = 0; var latin = 0; var hans = 0; var hant = 0
+        var cyrillic = 0; var vietnamese = 0
         var i = 0
         while (i < prose.length) {
             val c = prose.codePointAt(i)
@@ -123,28 +125,38 @@ object LiveLangDetect {
                 }
                 Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA -> if (c != 'ー'.code && c != '・'.code) kana++
                 Character.UnicodeScript.HANGUL -> hangul++
-                Character.UnicodeScript.LATIN -> latin++
+                Character.UnicodeScript.CYRILLIC -> cyrillic++
+                Character.UnicodeScript.LATIN -> {
+                    latin++
+                    // Letters only Vietnamese has.
+                    if (c in 0x1EA0..0x1EF9 || c < 0x1EA0 && c.toChar() in "đĐơƠưƯ") vietnamese++
+                }
                 else -> {}
             }
         }
         val cjk = han + kana + hangul
         val words = words(prose.lowercase())
-        if (cjk == 0 && words.isEmpty()) return NONE
+        if (cjk == 0 && cyrillic < 2 && words.isEmpty()) return NONE
 
         // About three Latin letters weigh as one CJK character (an English word
         // is ~5 letters, a Chinese one 1–2 characters).
-        if (cjk > 0 && cjk / (cjk + latin / 3.0) >= 0.5) {
+        if (cjk > 0 && cjk / (cjk + (latin + cyrillic) / 3.0) >= 0.5) {
             if (hangul >= cjk / 2.0) return "ko"
             if (kana >= 2 && kana >= (han + kana) * 0.1) return "ja"
             if (hans > hant) return "zh-Hans"
             if (hant > hans) return "zh-Hant"
             return if (kana > 0) "ja" else "zh"
         }
-        val score = linkedMapOf("en" to 0, "es" to 0, "fr" to 0, "de" to 0)
+        // Names and tools in Latin letters stand in a Russian sentence, so
+        // Cyrillic counts double; one Vietnamese letter in four words is enough.
+        if (cyrillic > 1 && cyrillic * 2 >= latin) return "ru"
+        if (vietnamese > 0 && vietnamese * 4 >= words.size) return "vi"
+        val score = linkedMapOf("en" to 0, "es" to 0, "fr" to 0, "de" to 0, "tr" to 0)
         for (w in words) for (k in score.keys) if (w in stopwords.getValue(k)) score[k] = score.getValue(k) + 1
         var best = "en"
-        for (k in listOf("es", "fr", "de")) if (score.getValue(k) > score.getValue(best)) best = k
-        if (prose.any { it in "äöüßÄÖÜ" } && best != "de" && score.getValue("de") >= score.getValue(best) - 1) best = "de"
+        for (k in listOf("es", "fr", "de", "tr")) if (score.getValue(k) > score.getValue(best)) best = k
+        if (prose.any { it in "ığşİĞŞ" } && score.getValue("tr") >= score.getValue(best) - 1) best = "tr"
+        if (prose.any { it in "äöüßÄÖÜ" } && best != "de" && best != "tr" && score.getValue("de") >= score.getValue(best) - 1) best = "de"
         return best
     }
 
