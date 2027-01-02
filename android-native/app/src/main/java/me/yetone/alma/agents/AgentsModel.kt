@@ -2582,6 +2582,9 @@ class AgentChatModel(val paneID: String, private val cache: AgentCache? = null) 
     /** The session's latest todo list (from `/api/herdr/chat` and `/ws/herdr/chat` `todos`). */
     var todos by mutableStateOf<List<AgentPlan.Step>>(emptyList()); private set
     var hasServerTodos by mutableStateOf(false); private set
+    /** The subagents its subagents started, with those they hang on
+     *  (AgentSubagentTree.kt). */
+    var nestedSubagents by mutableStateOf<List<NestedSubagent>>(emptyList()); private set
     /** Sent from the phone and shown at once, before the transcript or the
      *  queue has it: a slow tunnel must not make a sent message look lost. */
     var sending by mutableStateOf<List<HerdrChatItem>>(emptyList()); private set
@@ -2901,6 +2904,7 @@ class AgentChatModel(val paneID: String, private val cache: AgentCache? = null) 
                     session = null
                     hasServerTodos = false
                     todos = emptyList()
+                    nestedSubagents = emptyList()
                     listed = null
                     // The next session's first message shows on its own,
                     // not under the last session's talk.
@@ -2997,6 +3001,7 @@ class AgentChatModel(val paneID: String, private val cache: AgentCache? = null) 
                     todos = emptyList()
                 }
             }
+            nestedSubagents = NestedSubagent.list(json?.get("subagents"))
             settings = HerdrAgentSettings.from(json?.get("settings"))
             phase = Phase.Ready
             missSince = 0L
@@ -3095,6 +3100,10 @@ class AgentChatModel(val paneID: String, private val cache: AgentCache? = null) 
                         missSince = 0L
                         hasServerTodos = true
                         todos = AgentPlan.parse(j["todos"]) ?: emptyList()
+                    }
+                    "subagents" -> {
+                        missSince = 0L
+                        nestedSubagents = NestedSubagent.list(j["subagents"])
                     }
                     "queued" -> {
                         missSince = 0L

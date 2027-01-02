@@ -1332,10 +1332,12 @@ private fun AgentChatView(
         onDispose { }
     }
 
-    /** Subagents still at work in this turn, oldest first. */
-    val subagents = devSubs ?: model.items.filter { it.isRunningSubagent }
+    /** Subagents still at work in this turn, oldest first, each followed by
+     *  the ones it started. */
+    val subagents = SubagentNode.rows(devSubs ?: model.items.filter { it.isRunningSubagent }, if (devSubs != null) emptyList() else model.nestedSubagents)
     LaunchedEffect(subagents.isEmpty(), model.items.isNotEmpty()) { if (subagents.isEmpty() && model.items.isNotEmpty()) onSubagentsShown(false) }
-    val watchedSubagents = subagents.takeLast(8).mapNotNull { it.tool?.id }
+    // One that waits for its own asks nothing.
+    val watchedSubagents = subagents.filter { !it.waiting }.takeLast(8).map { it.id }
     LaunchedEffect(pane.agentStatus == AgentStatus.Blocked, watchedSubagents, app.connectionGeneration) {
         val backend = app.backend(computer)
         if (pane.agentStatus != AgentStatus.Blocked || watchedSubagents.isEmpty() || backend == null) {
@@ -1790,10 +1792,15 @@ private fun AgentChatView(
     bubbles?.let { start ->
         BubbleWrapSheet(pane.agentName, pane.agentStatus, showsWorking, statusLine?.text ?: activity, start, needsYou = showsBanner) { bubbles = null }
     }
+    // A nested one is in no item of the chat, and its row goes when it ends:
+    // its sheet stays up with the call as last seen.
+    val openedCall = remember(openSubagentId) { arrayOfNulls<HerdrToolCall>(1) }
     val openSubagent = openSubagentId?.let { id ->
         (devSubs ?: emptyList()).firstNotNullOfOrNull { it.tool?.takeIf { t -> t.id == id } }
             ?: model.items.firstNotNullOfOrNull { it.tool?.takeIf { t -> t.id == id } }
-    }
+            ?: subagents.firstOrNull { it.id == id }?.tool
+            ?: openedCall[0]
+    }.also { openedCall[0] = it }
     openSubagent?.let { tool ->
         AgentSubagentSheet(pane.id, tool) { onOpenSubagent(null) }
     }

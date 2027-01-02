@@ -231,7 +231,7 @@ fun AgentSubagentSheet(paneID: String, tool: HerdrToolCall, onDismiss: () -> Uni
 @Composable
 private fun SubagentHeader(tool: HerdrToolCall, model: AgentSubagentModel, running: Boolean) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        tool.string("description")?.let { T(it, IosFont.title3.semibold, Theme.Text.primary) }
+        tool.string("description")?.let { T(it, IosFont.title3.semibold, Theme.Text.primary, verbatim = true) }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             T(
                 when {
@@ -308,12 +308,11 @@ fun SubagentPill(count: Int, expanded: Boolean, onToggle: () -> Unit) {
 /** The subagents at work, in glass over the working bar. A row opens that
  *  subagent's own transcript, followed while it runs. */
 @Composable
-fun SubagentList(subagents: List<HerdrChatItem>, open: (HerdrToolCall) -> Unit) {
+fun SubagentList(subagents: List<SubagentNode>, open: (HerdrToolCall) -> Unit) {
     val rows: @Composable () -> Unit = {
-        Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            subagents.forEachIndexed { index, item ->
-                val tool = item.tool ?: return@forEachIndexed
-                key(item.id) {
+        Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(SubagentGap)) {
+            subagents.forEachIndexed { index, node ->
+                key(node.id) {
                     val appear = remember { MutableTransitionState(false) }.apply { targetState = true }
                     val delay = 50 + 25 * minOf(index, 12)
                     val curve = me.yetone.alma.design.Motion.enter
@@ -323,7 +322,7 @@ fun SubagentList(subagents: List<HerdrChatItem>, open: (HerdrToolCall) -> Unit) 
                             scaleIn(tween(260, delay, curve), initialScale = 0.97f, transformOrigin = TransformOrigin(0.5f, 1f)),
                         exit = fadeOut(tween(160, easing = curve)) + scaleOut(tween(160, easing = curve), targetScale = 0.97f),
                     ) {
-                        SubagentRow(tool, item.time, index) { open(tool) }
+                        SubagentRow(node, index) { open(node.tool) }
                     }
                 }
             }
@@ -339,32 +338,44 @@ fun SubagentList(subagents: List<HerdrChatItem>, open: (HerdrToolCall) -> Unit) 
     }
 }
 
-/** One subagent at work: what it was asked, its kind, how long it has run. */
+/** One subagent at work: what it was asked, its kind, how long it has run.
+ *  One that waits for its own is dimmed, its clock stopped. */
 @Composable
-private fun SubagentRow(tool: HerdrToolCall, started: Instant?, index: Int, action: () -> Unit) {
+private fun SubagentRow(node: SubagentNode, index: Int, action: () -> Unit) {
+    val tool = node.tool
+    val started = node.started
+    val quiet by androidx.compose.animation.core.animateFloatAsState(if (node.waiting) 0.55f else 1f, tween(200, easing = me.yetone.alma.design.Motion.enter), label = "quiet")
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.985f else 1f, Motion.snappy(), label = "press")
     Row(
         Modifier.fillMaxWidth()
+            .subagentBranch(node, Theme.Text.primary.copy(alpha = 0.16f))
             .scale(pressScale)
             .clip(RoundedCornerShape(20.dp))
             .background(Theme.Text.primary.copy(alpha = if (pressed) 0.08f else 0f))
             .clickable(interaction, null, onClick = action)
             .heightIn(min = 52.dp)
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .padding(start = SubagentStep * node.depth)
+            .padding(horizontal = 8.dp, vertical = 7.dp)
+            .graphicsLayer { alpha = quiet },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) { SubagentFace(34.dp, index * 0.9) }
+        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) { SubagentFace(34.dp, index * 0.9, resting = node.waiting) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            T(tool.string("description") ?: tool.summary ?: "Subagent", IosFont.subheadline.medium, Theme.Text.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The agent's own words, never the app's: "Update the iOS app" read
+            // as "更新 the iOS app" when they went through the translations.
             T(
-                tool.string("subagent_type") ?: "general-purpose", IosFont.caption, Theme.Text.secondary, maxLines = 1,
+                tool.string("description") ?: tool.summary ?: me.yetone.alma.support.L10n.tr("Subagent"),
+                IosFont.subheadline.medium, Theme.Text.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, verbatim = true,
+            )
+            T(
+                tool.string("subagent_type") ?: "general-purpose", IosFont.caption, Theme.Text.secondary, maxLines = 1, verbatim = true,
             )
         }
         if (started != null && started < Instant.now().plusSeconds(60)) {
-            ElapsedText(started, IosFont.caption, Theme.Text.tertiary)
+            ElapsedText(started, IosFont.caption, Theme.Text.tertiary, stopped = node.ended?.takeIf { node.waiting })
         }
         Sym("chevron.right", IosFont.caption2.bold, Theme.Text.tertiary)
     }
@@ -372,9 +383,10 @@ private fun SubagentRow(tool: HerdrToolCall, started: Instant?, index: Int, acti
 
 /** The little subagent face, bobbing gently while it works. */
 @Composable
-internal fun SubagentFace(side: Dp, phase: Double = 0.0) {
-    // Visual effects off (or Remove animations): her resting face, no nod.
-    val still = me.yetone.alma.design.plainEffects
+internal fun SubagentFace(side: Dp, phase: Double = 0.0, resting: Boolean = false) {
+    // Visual effects off (or Remove animations), or nothing to do but wait:
+    // her resting face, no nod.
+    val still = me.yetone.alma.design.plainEffects || resting
     val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
     val shown = me.yetone.alma.design.rememberOnScreen()
     LaunchedEffect(still) {
@@ -450,17 +462,24 @@ private fun subagentFace(time: Double): Int {
     return 1
 }
 
-/** `Text(timerInterval:)`: how long since `start`, "m:ss" or "h:mm:ss", ticking. */
+/** `Text(timerInterval:)`: how long since `start`, "m:ss" or "h:mm:ss",
+ *  ticking, or as it was when it [stopped]. */
 @Composable
-fun ElapsedText(start: Instant, font: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+fun ElapsedText(
+    start: Instant,
+    font: androidx.compose.ui.text.TextStyle,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+    stopped: Instant? = null,
+) {
     var now by remember { mutableStateOf(Instant.now()) }
-    LaunchedEffect(start) {
-        while (true) {
+    LaunchedEffect(start, stopped != null) {
+        while (stopped == null) {
             now = Instant.now()
             delay(1_000 - (System.currentTimeMillis() % 1_000))
         }
     }
-    val secs = max(0L, now.epochSecond - start.epochSecond)
+    val secs = max(0L, (stopped ?: now).epochSecond - start.epochSecond)
     val text = if (secs >= 3600) "%d:%02d:%02d".format(secs / 3600, secs / 60 % 60, secs % 60) else "%d:%02d".format(secs / 60, secs % 60)
     T(text, font.copy(fontFeatureSettings = "tnum"), color, modifier, maxLines = 1)
 }
