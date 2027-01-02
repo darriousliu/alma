@@ -356,6 +356,10 @@
 "Next" = "下次";
 "Next question" = "下一题";
 "Show more events" = "显示更多事件";
+"%lld of %lld answered" = "已答 %1$lld / %2$lld";
+"Send these answers?" = "提交这些回答？";
+"Not answered" = "未回答";
+"Show more choices" = "显示更多选项";
 "Trust all" = "全部信任";
 "Trust this hook" = "信任此钩子";
 "Don't trust" = "不信任";

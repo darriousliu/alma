@@ -357,6 +357,10 @@
 "Next" = "다음";
 "Next question" = "다음 질문";
 "Show more events" = "이벤트 더 보기";
+"%lld of %lld answered" = "%2$lld개 중 %1$lld개 답변함";
+"Send these answers?" = "이 답변을 보낼까요?";
+"Not answered" = "답변 안 함";
+"Show more choices" = "선택지 더 보기";
 "Trust all" = "모두 신뢰";
 "Trust this hook" = "이 hook 신뢰";
 "Don't trust" = "신뢰 안 함";

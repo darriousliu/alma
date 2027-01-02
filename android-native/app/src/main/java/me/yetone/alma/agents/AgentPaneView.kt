@@ -3299,16 +3299,17 @@ internal fun AgentPromptBanner(
         }
     }
 
-    /** Esc, as the dialog's key hints offer: it goes at once, and comes
-     *  back saying why if the key doesn't reach the computer. */
+    /** Esc, as the dialog's key hints offer, or the keys that leave it: it
+     *  goes at once, and comes back saying why if the key doesn't reach the
+     *  computer. */
     fun dismiss(seen: PendingPrompt) {
         Haptics.selection()
         onAnswer(seen)
         pageScope.launch {
             var reason: String? = null
-            confirm(seen) { reason = it } ?: return@launch onNotSent(reason)
+            val now = confirm(seen) { reason = it } ?: return@launch onNotSent(reason)
             try {
-                agents.sendKeys(pane, listOf("esc"))
+                send(now.cancelKeys ?: listOf(listOf("esc")))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -3633,7 +3634,7 @@ internal fun AgentPromptBanner(
             }
             val submitLabel = p.submitLabel ?: if (p.submitsByEnter) L10n.tr("Submit") else null
             if (submitLabel != null && editing == null) {
-                val ready = p.options.any { o ->
+                val ready = p.submitEmpty || p.options.any { o ->
                     val sc = o.checked ?: return@any false
                     pendingChecks[o.number] ?: sc
                 }

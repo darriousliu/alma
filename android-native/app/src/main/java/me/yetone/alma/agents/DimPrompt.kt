@@ -241,7 +241,7 @@ internal object DimPrompt {
  *  the screen has none. */
 internal val PendingPrompt.submitLabel: String?
     get() {
-        val label = submit?.first?.takeIf { cursor != null } ?: return null
+        val label = submit?.first?.takeIf { cursor != null || submitEmpty } ?: return null
         if (submitKeys == null) return label
         return L10n.tr(if (label == "Next") "Next question" else "Submit")
     }
