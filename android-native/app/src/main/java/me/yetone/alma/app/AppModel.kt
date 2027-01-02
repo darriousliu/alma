@@ -1020,8 +1020,8 @@ class AppModel private constructor(
      *  without allocating an [AgentFleet] or merging snapshots. */
     val anyAgentBlocked: Boolean
         get() {
-            if (agents?.snapshot?.anyBlocked == true) return true
-            return peerAgents.values.any { it.available != false && it.snapshot.anyBlocked }
+            if (agents?.anyBlocked == true) return true
+            return peerAgents.values.any { it.available != false && it.anyBlocked }
         }
 
     /** The computers the agents page lists, the one on screen first: every

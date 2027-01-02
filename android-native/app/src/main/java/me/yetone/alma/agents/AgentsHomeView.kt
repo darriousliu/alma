@@ -405,7 +405,7 @@ fun AgentsHomeView(
      *  has come are back in the list. */
     val later = laterUntil.filter { it.value > clock }
     /** The chats marked Done, and when. The computer takes one out as soon
-     *  as it works or asks again, or a message is sent to it. */
+     *  as it works or asks something new, or a message is sent to it. */
     val doneTabs = agents?.doneTabs.orEmpty()
     // One-time migration of legacy local Later entries up to a host that syncs them.
     val hostLater = agents?.here?.model?.later
@@ -568,6 +568,14 @@ fun AgentsHomeView(
         }
     }
 
+    /** Takes what a chat waits for out of Needs You, until it waits again. */
+    fun handle(pane: HerdrPane) {
+        val model = agents ?: return
+        Haptics.selection()
+        val key = model.markHandled(pane) ?: return
+        toast = UndoNote(L10n.tr("Marked as handled")) { model.unmarkHandled(key) }
+    }
+
     /** Marks a chat Done, or puts it back in the list. */
     fun setDone(tab: HerdrTab, done: Boolean) {
         val model = agents ?: return
@@ -586,18 +594,15 @@ fun AgentsHomeView(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                val shown = toast == null || toast?.id == note?.id
+                // A computer with an older Alma won't mark a chat that asks:
+                // its question is handled, as it was before.
+                val asks = if (done && (e as? AgentError)?.code == "busy") model.needsYou.firstOrNull { it.tabID == tab.id } else null
+                if (shown && asks != null) return@launch handle(asks)
                 // The note said it was done: it says why it isn't instead.
-                if (toast == null || toast?.id == note?.id) toast = UndoNote(me.yetone.alma.support.ErrorText.of(e, e.toString()), null)
+                if (shown) toast = UndoNote(me.yetone.alma.support.ErrorText.of(e, e.toString()), null)
             }
         }
-    }
-
-    /** Takes what a chat waits for out of Needs You, until it waits again. */
-    fun handle(pane: HerdrPane) {
-        val model = agents ?: return
-        Haptics.selection()
-        val key = model.markHandled(pane) ?: return
-        toast = UndoNote(L10n.tr("Marked as handled")) { model.unmarkHandled(key) }
     }
 
     /** Closes the chat's tab on the computer, kept under Archived to open again. */
@@ -1072,7 +1077,7 @@ fun AgentsHomeView(
         val ids = ws?.ids.orEmpty().toSet()
         me.yetone.alma.app.TitleFace(
             name = ws?.label, icon = ws?.ids?.firstNotNullOfOrNull { agents?.workspaceIcons?.get(it) },
-            waits = ws != null && snapshot.panes.any { it.agentStatus == AgentStatus.Blocked && it.agent != null && it.workspaceID !in ids },
+            waits = ws != null && snapshot.asking(put).any { it.workspaceID !in ids },
         )
     }
 
@@ -1089,7 +1094,7 @@ fun AgentsHomeView(
     fun spaceItems(): List<MenuItem> = buildList {
         if (!treeOn && snapshot.workspaces.size > 1) {
             val chosen = current(snapshot)?.id
-            val waiting = snapshot.panes.filter { it.agent != null && it.agentStatus == AgentStatus.Blocked }.groupingBy { it.workspaceID }.eachCount()
+            val waiting = snapshot.asking(put).groupingBy { it.workspaceID }.eachCount()
             add(MenuItem("All", "square.stack", checked = chosen == null) { select("") })
             for (ws in snapshot.workspaces(spaceSort, pinnedWorkspaces)) {
                 val n = ws.ids.sumOf { waiting[it] ?: 0 }
@@ -1569,10 +1574,10 @@ fun AgentsHomeView(
                     val menu = workspaceMenu
                     val machineOf: (HerdrWorkspace) -> String? = { agents?.machine(it, snapshot) ?: it.machine }
                     when (workspaceStyle) {
-                        WorkspaceStyle.Chips -> WorkspaceBar(snapshot, selected, spaceSort, muted, pinnedWorkspaces, menu, machineOf) { select(it) }
-                        WorkspaceStyle.Cards -> WorkspaceCards(spaceFaces(snapshot, spaceSort, muted, pinnedWorkspaces, agents?.workspaceIcons ?: emptyMap(), machineOf), selected, menu, if (searching) emptyList() else links) { select(it) }
+                        WorkspaceStyle.Chips -> WorkspaceBar(snapshot, selected, spaceSort, put, muted, pinnedWorkspaces, menu, machineOf) { select(it) }
+                        WorkspaceStyle.Cards -> WorkspaceCards(spaceFaces(snapshot, spaceSort, put, muted, pinnedWorkspaces, agents?.workspaceIcons ?: emptyMap(), machineOf), selected, menu, if (searching) emptyList() else links) { select(it) }
                         WorkspaceStyle.Title, WorkspaceStyle.Tree -> {}
-                        WorkspaceStyle.Deck -> WorkspaceDeck(spaceFaces(snapshot, spaceSort, muted, pinnedWorkspaces, machineOf = machineOf), selected, menu) { select(it) }
+                        WorkspaceStyle.Deck -> WorkspaceDeck(spaceFaces(snapshot, spaceSort, put, muted, pinnedWorkspaces, machineOf = machineOf), selected, menu) { select(it) }
                     }
                 }
             }
@@ -2666,12 +2671,15 @@ private fun WorkspaceBar(
     snapshot: HerdrSnapshot,
     selected: String,
     spaceSort: AgentSort,
+    /** The chats marked Done or put off: what they ask waits on nobody. */
+    away: Set<String>,
     muted: Set<String>,
     pinned: List<String> = emptyList(),
     menu: (HerdrWorkspace) -> List<MenuItem>,
     machineOf: (HerdrWorkspace) -> String? = { it.machine },
     select: (String) -> Unit,
 ) {
+    val asks = remember(snapshot, away) { snapshot.asking(away).mapTo(HashSet()) { it.workspaceID } }
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     val positions = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
@@ -2748,7 +2756,7 @@ private fun WorkspaceBar(
         chip("All", "", false)
         for (ws in snapshot.workspaces(spaceSort, pinned)) {
             key(ws.id) {
-                chip(ws.label, ws.id, snapshot.panes.any { it.workspaceID == ws.id && it.agentStatus == AgentStatus.Blocked }, menu(ws), ws.ids.any { it in muted }, ws.ids.any { it in pinnedSet }, machineOf(ws))
+                chip(ws.label, ws.id, ws.ids.any { it in asks }, menu(ws), ws.ids.any { it in muted }, ws.ids.any { it in pinnedSet }, machineOf(ws))
             }
         }
     }
@@ -2784,13 +2792,14 @@ private class SpaceFace(
 )
 
 private fun spaceFaces(
-    snapshot: HerdrSnapshot, sort: AgentSort, muted: Set<String>,
+    snapshot: HerdrSnapshot, sort: AgentSort, away: Set<String>, muted: Set<String>,
     pinned: List<String> = emptyList(),
     icons: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap(),
     machineOf: (HerdrWorkspace) -> String? = { it.machine },
 ): List<SpaceFace> {
     fun working(ids: Collection<String>?) = snapshot.panes.count { (ids == null || it.workspaceID in ids) && it.agent != null && it.agentStatus == AgentStatus.Working }
-    fun waiting(ids: Collection<String>?) = snapshot.panes.any { (ids == null || it.workspaceID in ids) && it.agentStatus == AgentStatus.Blocked }
+    val asks = snapshot.asking(away).mapTo(HashSet()) { it.workspaceID }
+    fun waiting(ids: Collection<String>?) = if (ids == null) asks.isNotEmpty() else ids.any { it in asks }
     val pinnedSet = pinned.toSet()
     val all = SpaceFace("", "All", null, snapshot.tabs.size, working(null), waiting(null), false)
     return listOf(all) + snapshot.workspaces(sort, pinned).map { ws ->
@@ -4162,14 +4171,11 @@ object AgentAttention {
         done.entries.sortedWith(compareByDescending<Map.Entry<String, java.time.Instant>> { it.value }.thenBy { it.key }).map { it.key }
 
     /** Whether a chat can be marked Done: it has a row of its own, and no
-     *  agent in it or listed under it works or asks. One out of quota has
-     *  stopped. */
+     *  agent in it or listed under it works. One that asks can: you have read
+     *  the question and let it be; only its next one brings the chat back. */
     fun canSettle(tab: String, snapshot: HerdrSnapshot, under: Map<String, String>, activeLeadPanes: Set<String> = emptySet()): Boolean {
         if (under[tab] != null) return false
-        return snapshot.panes.none {
-            home(it.tabID, under) == tab &&
-                (atWork(it, activeLeadPanes) || (it.agent != null && it.agentStatus == AgentStatus.Blocked && it.usageLimit == null))
-        }
+        return snapshot.panes.none { home(it.tabID, under) == tab && atWork(it, activeLeadPanes) }
     }
 
     fun split(

@@ -1121,7 +1121,9 @@ data class PendingPrompt(
 
         private val questionHeader = Regex("""^Question \d+/\d+\b""")
         private val promptRow = Regex("""^[>❯›](\s.*)?$""")
-        private val agyFooter = Regex("""^(\? for shortcuts|Press up to edit queued messages)\b""")
+        /** agy's footer when it gives no keys, "1 artifact · /artifact to review"
+         *  among them: what waits for a look, and the command that opens it. */
+        private val agyFooter = Regex("""^(\? for shortcuts|[Pp]ress \S+ to edit queued messages|[0-9]+ \S+ · /[a-z]+)\b""")
 
         /** Whether the numbered list on rows `start..end` is a menu waiting on
          *  a key, not a list the agent wrote. A list above the agent's own

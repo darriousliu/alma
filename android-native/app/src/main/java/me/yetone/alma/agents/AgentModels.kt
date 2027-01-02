@@ -541,9 +541,12 @@ data class HerdrSnapshot(
         panes.filter { !it.isSnoozed() && ((it.agent != null && it.agentStatus.needsYou) || it.exited) }.sortedBy { it.urgency }
     }
 
-    val anyBlocked: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        panes.any { it.agent != null && it.agentStatus == AgentStatus.Blocked }
-    }
+    val anyBlocked: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) { asking().isNotEmpty() }
+
+    /** The agents that ask something, less those of the chats put [away]
+     *  (marked Done or put off) and those waiting for a limit to end. */
+    fun asking(away: Set<String> = emptySet()): List<HerdrPane> =
+        panes.filter { it.agent != null && it.agentStatus == AgentStatus.Blocked && !it.isSnoozed() && it.tabID !in away }
 
     /** When the tab's chat last moved: its latest pane's. */
     fun lastActive(tab: HerdrTab): java.time.Instant? {

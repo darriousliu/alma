@@ -164,6 +164,15 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
         return AgentAttention.away(done, AgentSwarmTeam.under(snapshot, swarms))
     }
 
+    /** The agents here that ask something, less those of the chats you put
+     *  away: marked Done, or off until later. */
+    fun asking(snapshot: HerdrSnapshot = this.snapshot): List<HerdrPane> {
+        // What is put away is worked out only when something asks.
+        if (!snapshot.anyBlocked) return emptyList()
+        val now = java.time.Instant.now()
+        return snapshot.asking(putAwayDone(snapshot) + later.orEmpty().filterValues { it > now }.keys)
+    }
+
     /** What to go through next, one chat each: what waits on you, then
      *  finished chats not yet read. A question leaves once answered, a
      *  finished chat once opened. */
@@ -317,7 +326,7 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
         }
     }
 
-    val anyBlocked: Boolean get() = snapshot.anyBlocked
+    val anyBlocked: Boolean get() = asking().isNotEmpty()
 
     /** Each pane's chat, kept while these agents are: a page built again
      *  picks up the same one instead of laying the saved page out anew. */
@@ -2136,7 +2145,7 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
 
     /** Marks a chat Done on the computer, or puts it back in the list. `at`
      *  gives back a mark it had before (an undo). A chat marked Done is put
-     *  off no longer. The computer won't take one that works or asks. */
+     *  off no longer. The computer won't take one that works. */
     suspend fun setDone(tabId: String, done: Boolean, at: java.time.Instant? = null) {
         val prev = doneTabs
         val put = later?.get(tabId)
@@ -2150,7 +2159,7 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
             val r = backend.put("/api/herdr/done", JsonValue.of("tab" to tabId, "done" to (if (done && at != null) at.toEpochMilli() else done)))
             val json = r.json
             if (!r.isOK || json?.get("tabs")?.obj == null) {
-                if (json?.get("error")?.get("code")?.string == "busy") throw AgentError(L10n.tr("This chat isn't finished yet"))
+                if (json?.get("error")?.get("code")?.string == "busy") throw AgentError(L10n.tr("This chat isn't finished yet"), "busy")
                 throw AgentError(L10n.tr("The computer answered with HTTP ${r.status}."))
             }
             if (seq == doneSeq) takeDone(json)
@@ -2455,7 +2464,8 @@ class AgentsModel(val backend: Backend, private val scope: CoroutineScope, val c
 
         /** Needs You out of a snapshot: every question and the agents that
          *  quit, less a finished agent, what was handled and `away`, the
-         *  chats marked Done: the host takes one out as soon as it asks. */
+         *  chats marked Done: the host takes one out as soon as it asks
+         *  something new. */
         internal fun waitingOnYou(snapshot: HerdrSnapshot, handled: Set<String>, away: Set<String> = emptySet()): List<HerdrPane> =
             snapshot.needsYou.filter { pane ->
                 if (pane.agent != null && pane.agentStatus == AgentStatus.Done || pane.tabID in away) false
