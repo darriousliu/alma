@@ -593,6 +593,9 @@ data class PendingPrompt(
         val raw: String? = null,
         /** The command is the transcript's ([aligned]), not the screen's. */
         val fromCall: Boolean = false,
+        /** The question itself says what is asked for ("Would you like to run
+         *  the following command?"), so the command needs no heading. */
+        val untitled: Boolean = false,
     )
 
     /** The same question with the same options, each ticked as before;
@@ -734,7 +737,7 @@ data class PendingPrompt(
                     context = ctx.copy(
                         command = command,
                         fromCall = true,
-                        title = ctx.title.ifEmpty { "Bash command" },
+                        title = ctx.title.ifEmpty { if (ctx.untitled) "" else "Bash command" },
                         detail = description?.let { listOf(it) } ?: ctx.detail,
                     ),
                 )
@@ -1027,7 +1030,7 @@ data class PendingPrompt(
                 val i = bst.second.indexOfFirst { it.selected }
                 if (i >= 0) prompt = prompt.copy(cursor = prompt.row(i))
             }
-            return prompt
+            return CodexApproval.read(whole, off + bst.first, prompt)
         }
 
         /** Claude Code's row of steps over one of a few questions:
@@ -1982,10 +1985,7 @@ data class PendingPrompt(
             if (width == 0) width = raw.maxOfOrNull { cellsOf(it.trimEnd(' ')) } ?: 0
             width -= 1
 
-            /** A row's words, frame and quote bar gone, and where they end on
-             *  screen, in cells. */
-            class Row(val text: String, val cells: Int)
-            class Block(val quoted: Boolean, val indented: Boolean, val rows: MutableList<Row>)
+            class Block(val quoted: Boolean, val indented: Boolean, val rows: MutableList<PanelRow>)
             val blocks = ArrayList<Block>()
             var open = false
             for (r in region) {
@@ -2011,7 +2011,7 @@ data class PendingPrompt(
                 // The bar and the one space after it; the rest is the text's
                 // own indent (a heredoc's, a script's).
                 val text = if (quoted) t.removePrefix("│").removePrefix(" ") else t
-                val row = Row(text, cellsOf(line) + (width - edge))
+                val row = PanelRow(text, cellsOf(line) + (width - edge))
                 val last = blocks.lastOrNull()
                 if (open && last != null && last.quoted == quoted) {
                     last.rows.add(row)
@@ -2020,27 +2020,7 @@ data class PendingPrompt(
                     open = true
                 }
             }
-            // Rows the terminal wrapped go back together, and the line breaks
-            // the text has stay: a row ends where the text did when the next
-            // row's first word would have fit after it. A word too long for a
-            // row is cut at the edge (a path, a run of CJK): it goes back
-            // together without a space.
-            fun unwrap(rows: List<Row>): MutableList<String> {
-                val out = ArrayList<String>()
-                for ((k, r) in rows.withIndex()) {
-                    if (k > 0) {
-                        val prev = rows[k - 1]
-                        if (prev.cells + 1 + firstWordCells(r.text) > width) {
-                            val full = prev.cells + cellsOf(graphemes(r.text).firstOrNull() ?: "") > width
-                            val sep = if (full && lastWordCells(prev.text) + firstWordCells(r.text) > width - 4) "" else " "
-                            out[out.size - 1] = out.last() + sep + r.text
-                            continue
-                        }
-                    }
-                    out.add(r.text)
-                }
-                return out
-            }
+            fun unwrap(rows: List<PanelRow>) = unwrapRows(rows, width)
             fun lines(b: Block) = unwrap(b.rows).joinToString("\n")
             fun prose(b: Block) = b.rows.joinToString(" ") { it.text.trim() }
             fun rawText(): Context? {
@@ -2088,13 +2068,39 @@ data class PendingPrompt(
             return Context(title, detail, command, notes, clipped = clipped)
         }
 
+        /** A panel's row: its words, frame and quote bar gone, and where they
+         *  end on screen, in cells. */
+        internal class PanelRow(val text: String, val cells: Int)
+
+        /** Rows the terminal wrapped go back together, and the line breaks
+         *  the text has stay: a row ends where the text did when the next
+         *  row's first word would have fit after it. A word too long for a
+         *  row is cut at the edge (a path, a run of CJK): it goes back
+         *  together without a space. */
+        internal fun unwrapRows(rows: List<PanelRow>, width: Int): List<String> {
+            val out = ArrayList<String>()
+            for ((k, r) in rows.withIndex()) {
+                if (k > 0 && r.text.isNotEmpty()) {
+                    val prev = rows[k - 1]
+                    if (prev.cells + 1 + firstWordCells(r.text) > width) {
+                        val full = prev.cells + cellsOf(graphemes(r.text).firstOrNull() ?: "") > width
+                        val sep = if (full && lastWordCells(prev.text) + firstWordCells(r.text) > width - 4) "" else " "
+                        out[out.size - 1] = out.last() + sep + r.text
+                        continue
+                    }
+                }
+                out.add(r.text)
+            }
+            return out
+        }
+
         private fun allIn(s: String, set: String) = s.all { it in set }
 
-        private fun cellsOf(s: String) = graphemes(s).sumOf { TerminalCells.width(it) }
+        internal fun cellsOf(s: String) = graphemes(s).sumOf { TerminalCells.width(it) }
 
         /** How wide `s`'s first word is, up to a space: the unit the
          *  terminal's word wrap moves to the next row (a run of CJK is one too). */
-        private fun firstWordCells(s: String): Int {
+        internal fun firstWordCells(s: String): Int {
             var n = 0
             for (g in graphemes(s)) {
                 if (g.isBlank()) break
@@ -2104,7 +2110,7 @@ data class PendingPrompt(
         }
 
         /** How wide `s`'s last word is. */
-        private fun lastWordCells(s: String): Int {
+        internal fun lastWordCells(s: String): Int {
             var n = 0
             for (g in graphemes(s).asReversed()) {
                 if (g.isBlank()) break
@@ -2129,7 +2135,7 @@ data class PendingPrompt(
             }
         }
 
-        private fun trimFrame(s: String) = s.trim { it == '│' || it == '┃' || it == '║' || it.isWhitespace() }
+        internal fun trimFrame(s: String) = s.trim { it == '│' || it == '┃' || it == '║' || it.isWhitespace() }
 
         /** The key hints under a dialog, in Claude Code's words and pi's. */
         private val hint = Regex("""(?i)(\b(enter|return)\b|⏎|↵)\s*(to\s+)?(select|confirm|continue|submit|choose|toggle)\b|\besc(ape)?\b\s*(to\s+)?(cancel|go back|back|close|dismiss|exit|skip)\b""")

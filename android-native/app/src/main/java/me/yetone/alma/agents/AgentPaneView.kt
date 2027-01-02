@@ -2866,7 +2866,7 @@ internal fun PromptContextView(context: PendingPrompt.Context, showAll: () -> Un
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val command = context.command
         // A panel whose title is off the top of the screen still says what it holds.
-        val title = context.title.ifEmpty { if (command != null) "Command" else "" }
+        val title = context.title.ifEmpty { if (command != null && !context.untitled) "Command" else "" }
         if (title.isNotEmpty()) T(title, IosFont.caption.semibold, Theme.Text.secondary)
         context.detail.forEach { T(it, IosFont.footnote, Theme.Text.primary) }
         if (command != null) PromptCommand(command, context.clipped && !context.fromCall, showAll)
